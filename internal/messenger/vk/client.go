@@ -14,6 +14,7 @@ import (
 )
 
 type Client struct {
+	Enabled     bool
 	AccessToken string
 	APIVersion  string
 	APIUrl      string
@@ -29,8 +30,9 @@ type Response struct {
 	} `json:"error"`
 }
 
-func NewClient(accessToken string, apiVersion string, apiUrl string, userId int64) *Client {
+func NewClient(enabled bool, accessToken string, apiVersion string, apiUrl string, userId int64) *Client {
 	return &Client{
+		Enabled:     enabled,
 		AccessToken: accessToken,
 		APIVersion:  apiVersion,
 		APIUrl:      apiUrl,

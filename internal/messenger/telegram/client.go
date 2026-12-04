@@ -19,14 +19,16 @@ type Response struct {
 }
 
 type Client struct {
+	Enabled     bool
 	AccessToken string
 	APIURL      string
 	ChatID      int64
 	HTTPClient  *http.Client
 }
 
-func NewClient(accessToken string, apiUrl string, chatId int64) *Client {
+func NewClient(enabled bool, accessToken string, apiUrl string, chatId int64) *Client {
 	return &Client{
+		Enabled:     enabled,
 		AccessToken: accessToken,
 		APIURL:      apiUrl,
 		ChatID:      chatId,

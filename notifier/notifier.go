@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	maxClient "gthub.com/Tao309/go-product-monitor/internal/messenger/max"
 	"gthub.com/Tao309/go-product-monitor/internal/messenger/telegram"
 	"gthub.com/Tao309/go-product-monitor/internal/messenger/vk"
 	"gthub.com/Tao309/go-product-monitor/models"
@@ -16,6 +17,7 @@ import (
 type Notifier struct {
 	VK       *vk.Client
 	Telegram *telegram.Client
+	Max      *maxClient.Client
 }
 
 func NewNotifier() *Notifier {
@@ -29,22 +31,46 @@ func NewNotifier() *Notifier {
 		log.Fatal(err)
 	}
 
-	vkClient := vk.NewClient(
-		os.Getenv("VK_ACCESS_TOKEN"),
-		os.Getenv("VK_API_VERSION"),
-		os.Getenv("VK_API_URL"),
-		vkUserId,
-	)
+	maxUserId, err := strconv.ParseInt(os.Getenv("MAX_USER_ID"), 10, 64)
+	if err != nil {
+		log.Fatal(err)
+	}
 
-	tgClient := telegram.NewClient(
-		os.Getenv("TELEGRAM_TOKEN"),
-		os.Getenv("TELEGRAM_API_URL"),
-		tgChatId,
-	)
+	vkEnabled, err := strconv.ParseBool(os.Getenv("VK_ENABLED"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	tgEnabled, err := strconv.ParseBool(os.Getenv("TELEGRAM_ENABLED"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	maxEnabled, err := strconv.ParseBool(os.Getenv("MAX_ENABLED"))
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	return &Notifier{
-		VK:       vkClient,
-		Telegram: tgClient,
+		VK: vk.NewClient(
+			vkEnabled,
+			os.Getenv("VK_ACCESS_TOKEN"),
+			os.Getenv("VK_API_VERSION"),
+			os.Getenv("VK_API_URL"),
+			vkUserId,
+		),
+		Telegram: telegram.NewClient(
+			tgEnabled,
+			os.Getenv("TELEGRAM_TOKEN"),
+			os.Getenv("TELEGRAM_API_URL"),
+			tgChatId,
+		),
+		Max: maxClient.NewClient(
+			maxEnabled,
+			os.Getenv("MAX_ACCESS_TOKEN"),
+			os.Getenv("MAX_API_URL"),
+			maxUserId,
+		),
 	}
 }
 
@@ -61,12 +87,12 @@ func (n *Notifier) NotifyNewProducts(products []models.Product) {
 		message := FormatNewProducts(batchProducts)
 
 		var wg sync.WaitGroup
-		wg.Add(2)
+		wg.Add(3)
 
 		go func() {
 			defer wg.Done()
 
-			err := n.VK.SendMessage(message)
+			err := n.sendVk(message)
 			if err != nil {
 				log.Println("Fail send VK message to user_id:", n.VK.UserId)
 			}
@@ -75,9 +101,18 @@ func (n *Notifier) NotifyNewProducts(products []models.Product) {
 		go func() {
 			defer wg.Done()
 
-			err := n.Telegram.SendMessage(message)
+			err := n.sendTelegram(message)
 			if err != nil {
 				log.Println("Fail send Telegram message to chat_id:", n.Telegram.ChatID)
+			}
+		}()
+
+		go func() {
+			defer wg.Done()
+
+			err := n.sendMax(message)
+			if err != nil {
+				log.Println("Fail send Max message to user_id:", n.Max.UserID)
 			}
 		}()
 
@@ -94,9 +129,28 @@ func (n *Notifier) NotifyError(err error) error {
 
 	message := formatError(err)
 
-	err = n.VK.SendMessage(message)
+	var wg sync.WaitGroup
+	wg.Add(3)
 
-	err = n.Telegram.SendMessage(message)
+	go func() {
+		defer wg.Done()
+
+		_ = n.sendVk(message)
+	}()
+
+	go func() {
+		defer wg.Done()
+
+		_ = n.sendTelegram(message)
+	}()
+
+	go func() {
+		defer wg.Done()
+
+		_ = n.sendMax(message)
+	}()
+
+	wg.Wait()
 
 	return nil
 }
