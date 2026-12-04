@@ -9,12 +9,12 @@ import (
 )
 
 func main() {
-	db, err := bootstrap.Initialize()
+	db, appNotifier, err := bootstrap.Initialize()
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	defer func() { _ = db.Close() }()
 
-	scheduler.Start(db)
+	scheduler.Start(db, appNotifier)
 }

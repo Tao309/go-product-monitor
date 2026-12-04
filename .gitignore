@@ -4,3 +4,4 @@
 /.env.*
 /bin
 /build.ps1
+/deploy

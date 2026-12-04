@@ -9,6 +9,7 @@ import (
 	"github.com/jmoiron/sqlx"
 	"gthub.com/Tao309/go-product-monitor/fetcher"
 	"gthub.com/Tao309/go-product-monitor/models"
+	appNotifier "gthub.com/Tao309/go-product-monitor/notifier"
 	"gthub.com/Tao309/go-product-monitor/parser"
 	"gthub.com/Tao309/go-product-monitor/repositories"
 )
@@ -19,7 +20,7 @@ type ShopConfig struct {
 	ProductsUrl string
 }
 
-func Start(db *sqlx.DB) {
+func Start(db *sqlx.DB, appNotifier *appNotifier.Notifier) {
 	interval, err := strconv.Atoi(os.Getenv("SCHEDULER_INTERVAL"))
 	checkError(err)
 
@@ -27,13 +28,13 @@ func Start(db *sqlx.DB) {
 	defer ticker.Stop()
 
 	for {
-		startShopChecking(db)
+		startShopChecking(db, appNotifier)
 
 		<-ticker.C
 	}
 }
 
-func startShopChecking(db *sqlx.DB) {
+func startShopChecking(db *sqlx.DB, appNotifier *appNotifier.Notifier) {
 	log.Println("> Start shop checking...")
 	defer log.Println("< End shop checking")
 
@@ -46,12 +47,12 @@ func startShopChecking(db *sqlx.DB) {
 	}
 
 	for _, shop := range shops {
-		checkShop(shop.Code, db)
+		checkShop(shop.Code, db, appNotifier)
 	}
 
 }
 
-func checkShop(shopCode string, db *sqlx.DB) {
+func checkShop(shopCode string, db *sqlx.DB, appNotifier *appNotifier.Notifier) {
 	log.SetPrefix("[" + shopCode + "] ")
 	log.Println("> start")
 
@@ -66,7 +67,7 @@ func checkShop(shopCode string, db *sqlx.DB) {
 	parsedProducts, parsedProductsIds, err := parser.Parse(bytes)
 	checkError(err)
 
-	log.Println("parsedProducts:", len(parsedProducts))
+	log.Println("Parsed products:", len(parsedProducts))
 
 	if len(parsedProducts) == 0 {
 		log.Println("No parsed products found")
@@ -78,14 +79,14 @@ func checkShop(shopCode string, db *sqlx.DB) {
 		return
 	}
 
-	existingIDs, err := productRepo.GetExistingProductIds(parsedProductsIds)
+	existingProductIDs, err := productRepo.GetExistingProductIds(parsedProductsIds)
 
-	log.Println("existingIDs:", len(existingIDs))
+	log.Println("Existing IDs:", len(existingProductIDs))
 
 	existing := make(map[string]bool)
 
-	for _, existingID := range existingIDs {
-		existing[existingID] = true
+	for _, existingProductID := range existingProductIDs {
+		existing[existingProductID] = true
 	}
 
 	var newProducts []models.Product
@@ -103,17 +104,30 @@ func checkShop(shopCode string, db *sqlx.DB) {
 		}
 	}
 
-	log.Println("newProductsFound:", len(newProducts))
-
 	if len(newProducts) == 0 {
 		log.Println("No new products found for creating")
 		return
 	}
 
+	log.Println("New Products Found:", len(newProducts))
+
 	affected, err := productRepo.CreateMany(newProducts)
-	checkError(err)
+	if err != nil {
+		log.Println("Failed to save products:", err)
+		return
+	}
 
 	log.Println("affected:", affected)
+
+	if affected <= 0 {
+		return
+	}
+
+	err = appNotifier.NotifyNewProducts(newProducts)
+	if err != nil {
+		log.Println("Failed to notify products:", err)
+		return
+	}
 }
 
 func checkError(err error) {
