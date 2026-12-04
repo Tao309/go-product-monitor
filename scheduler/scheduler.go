@@ -29,7 +29,9 @@ func Start(application *app.App) error {
 
 	switch mode {
 	case modeOnce:
-		startShopChecking(application)
+		if err := startShopChecking(application); err != nil {
+			log.Println("Shop checking failed:", err)
+		}
 
 	case modeContinuous:
 		interval, err := strconv.Atoi(os.Getenv("SCHEDULER_INTERVAL"))

@@ -20,8 +20,12 @@ func main() {
 	if err := scheduler.Start(application); err != nil {
 		log.Println("Application failed:", err)
 
-		if notifyErr := application.Notifier.NotifyError(err); notifyErr != nil {
-			log.Println("Failed to send error notification:", notifyErr)
+		if notifyErr := application.Notifier.NotifyErrorToVk(err); notifyErr != nil {
+			log.Println("Failed to send error notification to VK:", notifyErr)
+		}
+
+		if notifyErr := application.Notifier.NotifyErrorToEmail(err); notifyErr != nil {
+			log.Println("Failed to send error notification to email:", notifyErr)
 		}
 
 		os.Exit(1)

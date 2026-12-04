@@ -3,6 +3,7 @@ package notifier
 import (
 	"fmt"
 	"log"
+	"net/smtp"
 	"os"
 	"strconv"
 	"strings"
@@ -80,13 +81,13 @@ func (n *Notifier) NotifyNewProducts(products []models.Product) error {
 	return nil
 }
 
-func (n *Notifier) NotifyError(err error) error {
+func (n *Notifier) NotifyErrorToVk(err error) error {
 	if err == nil {
 		return nil
 	}
 
 	message := fmt.Sprintf(
-		"🚨 Ошибка приложения!\n\n"+
+		"🚨 Ошибка приложения product-monitor!\n\n"+
 			"Время: %s\n"+
 			"Ошибка: %s",
 		time.Now().Format("02.01.2006 15:04:05"),
@@ -94,4 +95,44 @@ func (n *Notifier) NotifyError(err error) error {
 	)
 
 	return n.VK.SendMessage(message)
+}
+
+func (n *Notifier) NotifyErrorToEmail(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	host := os.Getenv("SMTP_HOST")
+	port := os.Getenv("SMTP_PORT")
+	username := os.Getenv("SMTP_USER")
+	password := os.Getenv("SMTP_PASSWORD")
+
+	from := username
+	to := os.Getenv("NOTIFY_EMAIL")
+
+	message := fmt.Sprintf(
+		"From: %s\r\n"+
+			"To: %s\r\n"+
+			"Subject: Product Monitor: Application Error\r\n"+
+			"MIME-Version: 1.0\r\n"+
+			"Content-Type: text/plain; charset=UTF-8\r\n"+
+			"\r\n"+
+			"Application error!\n\n"+
+			"Time: %s\n"+
+			"Error: %s\n",
+		from,
+		to,
+		time.Now().Format("02.01.2006 15:04:05"),
+		err.Error(),
+	)
+
+	auth := smtp.PlainAuth("", username, password, host)
+
+	return smtp.SendMail(
+		host+":"+port,
+		auth,
+		from,
+		[]string{to},
+		[]byte(message),
+	)
 }
