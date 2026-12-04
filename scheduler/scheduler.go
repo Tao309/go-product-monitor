@@ -20,17 +20,33 @@ type ShopConfig struct {
 	ProductsUrl string
 }
 
+const (
+	modeOnce       = "once"
+	modeContinuous = "continuous"
+)
+
 func Start(db *sqlx.DB, appNotifier *appNotifier.Notifier) {
-	interval, err := strconv.Atoi(os.Getenv("SCHEDULER_INTERVAL"))
-	checkError(err)
+	mode := os.Getenv("SCHEDULER_MODE")
 
-	ticker := time.NewTicker(time.Duration(interval) * time.Minute)
-	defer ticker.Stop()
-
-	for {
+	switch mode {
+	case modeOnce:
 		startShopChecking(db, appNotifier)
 
-		<-ticker.C
+	case modeContinuous:
+		interval, err := strconv.Atoi(os.Getenv("SCHEDULER_INTERVAL"))
+		if err != nil || interval <= 0 {
+			log.Fatal("Invalid SCHEDULER_INTERVAL")
+		}
+
+		ticker := time.NewTicker(time.Duration(interval) * time.Minute)
+		defer ticker.Stop()
+
+		for {
+			startShopChecking(db, appNotifier)
+			<-ticker.C
+		}
+	default:
+		log.Fatal("Invalid SCHEDULER_MODE:", mode)
 	}
 }
 
