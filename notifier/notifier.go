@@ -3,47 +3,54 @@ package notifier
 import (
 	"fmt"
 	"log"
-	"net/smtp"
 	"os"
 	"strconv"
-	"strings"
+	"sync"
 	"time"
 
+	"gthub.com/Tao309/go-product-monitor/internal/messenger/telegram"
 	"gthub.com/Tao309/go-product-monitor/internal/messenger/vk"
 	"gthub.com/Tao309/go-product-monitor/models"
 )
 
 type Notifier struct {
-	VK *vk.Client
+	VK       *vk.Client
+	Telegram *telegram.Client
 }
 
 func NewNotifier() *Notifier {
-	groupId, err := strconv.Atoi(os.Getenv("VK_GROUP_ID"))
+	vkUserId, err := strconv.ParseInt(os.Getenv("VK_USER_ID"), 10, 64)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	userId, err := strconv.ParseInt(os.Getenv("VK_USER_ID"), 10, 64)
+	tgChatId, err := strconv.ParseInt(os.Getenv("TELEGRAM_CHAT_ID"), 10, 64)
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	vkClient := vk.NewClient(
-		groupId,
 		os.Getenv("VK_ACCESS_TOKEN"),
 		os.Getenv("VK_API_VERSION"),
 		os.Getenv("VK_API_URL"),
-		userId,
+		vkUserId,
+	)
+
+	tgClient := telegram.NewClient(
+		os.Getenv("TELEGRAM_TOKEN"),
+		os.Getenv("TELEGRAM_API_URL"),
+		tgChatId,
 	)
 
 	return &Notifier{
-		VK: vkClient,
+		VK:       vkClient,
+		Telegram: tgClient,
 	}
 }
 
-func (n *Notifier) NotifyNewProducts(products []models.Product) error {
+func (n *Notifier) NotifyNewProducts(products []models.Product) {
 	if len(products) <= 0 {
-		return nil
+		return
 	}
 
 	for i := 0; i < len(products); i += 10 {
@@ -51,50 +58,47 @@ func (n *Notifier) NotifyNewProducts(products []models.Product) error {
 
 		batchProducts := products[i:end]
 
-		var message strings.Builder
+		message := FormatNewProducts(batchProducts)
 
-		message.WriteString(fmt.Sprintf("Появились новые товары: %d\n\n", len(batchProducts)))
+		var wg sync.WaitGroup
+		wg.Add(2)
 
-		for _, batchProduct := range batchProducts {
-			message.WriteString("\n━━━━━━━━━━━━━━\n\n")
-			message.WriteString(fmt.Sprintf(
-				"📦 %s\n"+
-					"🏪 Магазин: %s\n"+
-					"💰 Цена: %.2f ₽\n"+
-					"🔗 Ссылка: %s\n",
-				batchProduct.Name,
-				batchProduct.ShopCode,
-				batchProduct.Price,
-				batchProduct.Url,
-			))
-		}
+		go func() {
+			defer wg.Done()
 
-		err := n.VK.SendMessage(message.String())
-		if err != nil {
-			log.Println("Failed to send message:", err)
-			return err
-		}
+			err := n.VK.SendMessage(message)
+			if err != nil {
+				log.Println("Fail send VK message to user_id:", n.VK.UserId)
+			}
+		}()
 
-		log.Println("Отправлено сообщение о новых товарах:", len(products))
+		go func() {
+			defer wg.Done()
+
+			err := n.Telegram.SendMessage(message)
+			if err != nil {
+				log.Println("Fail send Telegram message to chat_id:", n.Telegram.ChatID)
+			}
+		}()
+
+		wg.Wait()
+
+		log.Println("Отправлены уведомления по товарам:", len(products))
 	}
-
-	return nil
 }
 
-func (n *Notifier) NotifyErrorToVk(err error) error {
+func (n *Notifier) NotifyError(err error) error {
 	if err == nil {
 		return nil
 	}
 
-	message := fmt.Sprintf(
-		"🚨 Ошибка приложения product-monitor!\n\n"+
-			"Время: %s\n"+
-			"Ошибка: %s",
-		time.Now().Format("02.01.2006 15:04:05"),
-		err.Error(),
-	)
+	message := formatError(err)
 
-	return n.VK.SendMessage(message)
+	err = n.VK.SendMessage(message)
+
+	err = n.Telegram.SendMessage(message)
+
+	return nil
 }
 
 func (n *Notifier) NotifyErrorToEmail(err error) error {
@@ -102,10 +106,7 @@ func (n *Notifier) NotifyErrorToEmail(err error) error {
 		return nil
 	}
 
-	host := os.Getenv("SMTP_HOST")
-	port := os.Getenv("SMTP_PORT")
 	username := os.Getenv("SMTP_USER")
-	password := os.Getenv("SMTP_PASSWORD")
 
 	from := username
 	to := os.Getenv("NOTIFY_EMAIL")
@@ -126,13 +127,5 @@ func (n *Notifier) NotifyErrorToEmail(err error) error {
 		err.Error(),
 	)
 
-	auth := smtp.PlainAuth("", username, password, host)
-
-	return smtp.SendMail(
-		host+":"+port,
-		auth,
-		from,
-		[]string{to},
-		[]byte(message),
-	)
+	return n.sendEmail(message)
 }

@@ -3,13 +3,14 @@ package vk
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"gthub.com/Tao309/go-product-monitor/internal/httpclient"
 )
 
 type Client struct {
@@ -28,7 +29,7 @@ type Response struct {
 	} `json:"error"`
 }
 
-func NewClient(groupID int, accessToken string, apiVersion string, apiUrl string, userId int64) *Client {
+func NewClient(accessToken string, apiVersion string, apiUrl string, userId int64) *Client {
 	return &Client{
 		AccessToken: accessToken,
 		APIVersion:  apiVersion,
@@ -45,8 +46,6 @@ func (c *Client) SendMessage(message string) error {
 		return fmt.Errorf("message is empty for user %d", c.UserId)
 	}
 
-	sendUrl := c.APIUrl + "messages.send"
-
 	values := url.Values{
 		"access_token": {c.AccessToken},
 		"v":            {c.APIVersion},
@@ -55,26 +54,20 @@ func (c *Client) SendMessage(message string) error {
 		"message":      {message},
 	}
 
-	resp, err := c.HTTPClient.Post(
-		sendUrl,
-		"application/x-www-form-urlencoded",
+	req, err := http.NewRequest(
+		http.MethodPost,
+		c.APIUrl+"messages.send",
 		strings.NewReader(values.Encode()),
 	)
-
 	if err != nil {
 		return err
 	}
 
-	defer resp.Body.Close()
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("unexpected HTTP status: %s => %s", resp.Status, sendUrl)
-	}
-
-	body, err := io.ReadAll(resp.Body)
-
+	body, err := httpclient.DoRequest(c.HTTPClient, req)
 	if err != nil {
-		return fmt.Errorf("failed to read VK response: %w", err)
+		return err
 	}
 
 	var jsonBody Response

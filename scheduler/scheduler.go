@@ -149,13 +149,10 @@ func checkShop(shopCode string, application *app.App) error {
 		return fmt.Errorf("save products: %w", err)
 	}
 
-	log.Println("affected:", affected)
+	log.Println("Products added:", affected)
 
 	if affected > 0 {
-		err = application.Notifier.NotifyNewProducts(newProducts)
-		if err != nil {
-			return fmt.Errorf("notify new products: %w", err)
-		}
+		application.Notifier.NotifyNewProducts(newProducts)
 	}
 
 	return nil

@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"os"
+	"sync"
 
 	_ "github.com/go-sql-driver/mysql"
 	"gthub.com/Tao309/go-product-monitor/bootstrap"
@@ -10,24 +11,43 @@ import (
 )
 
 func main() {
+	os.Exit(run())
+}
+
+func run() int {
 	application, err := bootstrap.Initialize()
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	defer func() { _ = application.DB.Close() }()
+	defer application.DB.Close()
 
 	if err := scheduler.Start(application); err != nil {
 		log.Println("Application failed:", err)
 
-		if notifyErr := application.Notifier.NotifyErrorToVk(err); notifyErr != nil {
-			log.Println("Failed to send error notification to VK:", notifyErr)
-		}
+		var wg sync.WaitGroup
+		wg.Add(2)
 
-		if notifyErr := application.Notifier.NotifyErrorToEmail(err); notifyErr != nil {
-			log.Println("Failed to send error notification to email:", notifyErr)
-		}
+		go func() {
+			defer wg.Done()
 
-		os.Exit(1)
+			if notifyErr := application.Notifier.NotifyError(err); notifyErr != nil {
+				log.Println("Failed to send error notification to VK:", notifyErr)
+			}
+		}()
+
+		go func() {
+			defer wg.Done()
+
+			if notifyErr := application.Notifier.NotifyErrorToEmail(err); notifyErr != nil {
+				log.Println("Failed to send error notification to email:", notifyErr)
+			}
+		}()
+
+		wg.Wait()
+
+		return 1
 	}
+
+	return 0
 }
