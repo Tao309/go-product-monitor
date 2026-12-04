@@ -4,9 +4,22 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 )
 
-func Fetch(url string) (bytes []byte, error error) {
+type Fetcher struct {
+	Client *http.Client
+}
+
+func NewFetcher() *Fetcher {
+	return &Fetcher{
+		Client: &http.Client{
+			Timeout: 5 * time.Second,
+		},
+	}
+}
+
+func (f *Fetcher) Fetch(url string) (bytes []byte, error error) {
 	resp, err := http.Get(url)
 	if err != nil {
 		return nil, err

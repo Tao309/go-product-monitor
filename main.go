@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"os"
 
 	_ "github.com/go-sql-driver/mysql"
 	"gthub.com/Tao309/go-product-monitor/bootstrap"
@@ -9,12 +10,20 @@ import (
 )
 
 func main() {
-	db, appNotifier, err := bootstrap.Initialize()
+	application, err := bootstrap.Initialize()
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	defer func() { _ = db.Close() }()
+	defer func() { _ = application.DB.Close() }()
 
-	scheduler.Start(db, appNotifier)
+	if err := scheduler.Start(application); err != nil {
+		log.Println("Application failed:", err)
+
+		if notifyErr := application.Notifier.NotifyError(err); notifyErr != nil {
+			log.Println("Failed to send error notification:", notifyErr)
+		}
+
+		os.Exit(1)
+	}
 }

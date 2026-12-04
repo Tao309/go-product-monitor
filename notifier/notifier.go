@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"gthub.com/Tao309/go-product-monitor/internal/messenger/vk"
 	"gthub.com/Tao309/go-product-monitor/models"
@@ -77,4 +78,20 @@ func (n *Notifier) NotifyNewProducts(products []models.Product) error {
 	}
 
 	return nil
+}
+
+func (n *Notifier) NotifyError(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	message := fmt.Sprintf(
+		"🚨 Ошибка приложения!\n\n"+
+			"Время: %s\n"+
+			"Ошибка: %s",
+		time.Now().Format("02.01.2006 15:04:05"),
+		err.Error(),
+	)
+
+	return n.VK.SendMessage(message)
 }
