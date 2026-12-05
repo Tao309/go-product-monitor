@@ -1,0 +1,99 @@
+package scheduler
+
+import (
+	"fmt"
+
+	"github.com/Tao309/go-product-monitor/app"
+	"github.com/Tao309/go-product-monitor/models"
+	"github.com/Tao309/go-product-monitor/parser"
+	"github.com/Tao309/go-product-monitor/repositories"
+)
+
+func CheckNewProducts(shop *models.Shop, application *app.App) error {
+	if !shop.Config.ScanNewProducts {
+		shopLog(shop, "CheckNewProducts is disabled")
+
+		return nil
+	}
+
+	if shop.Config.NewProductsUrl == "" {
+		shopLog(shop, "NewProductsUrl is empty")
+
+		return nil
+	}
+	shopLog(shop, "> start")
+
+	defer shopLog(shop, "> end")
+
+	productRepo := repositories.NewProductRepository(application.DB)
+
+	bytes, err := application.Fetcher.Fetch(shop.Config.NewProductsUrl)
+	if err != nil {
+		return fmt.Errorf("fetch products: %w", err)
+	}
+
+	parsedProducts, parsedProductsIds, err := parser.Parse(bytes)
+	if err != nil {
+		return fmt.Errorf("parse products: %w", err)
+	}
+
+	shopLog(shop, "Parsed products: %d", len(parsedProducts))
+
+	if len(parsedProducts) == 0 || len(parsedProductsIds) == 0 {
+		shopLog(shop, "No parsed products found")
+		return nil
+	}
+
+	existingProductIDs, err := productRepo.GetExistingShopProductIds(parsedProductsIds)
+	if err != nil {
+		return fmt.Errorf("get existing products: %w", err)
+	}
+
+	shopLog(shop, "Existing IDs: %d", len(existingProductIDs))
+
+	existing := make(map[string]bool)
+
+	for _, existingProductID := range existingProductIDs {
+		existing[existingProductID] = true
+	}
+
+	var newProducts []models.Product
+	var newParsedProducts []models.ParsedProduct
+
+	for _, parsedProduct := range parsedProducts {
+		if !existing[parsedProduct.ProductId] {
+			newProducts = append(newProducts, models.Product{
+				ShopProductId: parsedProduct.ProductId,
+				ShopId:        shop.Id,
+				Title:         parsedProduct.Title,
+				Image:         parsedProduct.Image,
+				Url:           parsedProduct.Url,
+				UserCreatedId: application.UserId,
+			})
+
+			parsedProduct.ShopCode = shop.Code
+
+			newParsedProducts = append(newParsedProducts, parsedProduct)
+		}
+	}
+
+	if len(newProducts) == 0 {
+		shopLog(shop, "No new products found for creating")
+		return nil
+	}
+
+	shopLog(shop, "New Products Found: %d", len(newProducts))
+
+	affected, err := productRepo.CreateMany(newProducts)
+	if err != nil {
+		return fmt.Errorf("save products: %w", err)
+	}
+
+	shopLog(shop, "Products added: %d", affected)
+
+	if affected > 0 {
+		application.Notifier.NotifyNewParsedProducts(shop, newParsedProducts)
+	}
+
+	return nil
+}

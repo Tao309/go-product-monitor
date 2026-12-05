@@ -1,4 +1,4 @@
-module gthub.com/Tao309/go-product-monitor
+module github.com/Tao309/go-product-monitor
 
 go 1.26.3
 

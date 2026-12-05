@@ -2,6 +2,7 @@ package parser
 
 import (
 	"bytes"
+	"database/sql"
 	"errors"
 	"log"
 	"os"
@@ -9,8 +10,12 @@ import (
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
-	"gthub.com/Tao309/go-product-monitor/models"
+	"github.com/Tao309/go-product-monitor/models"
 )
+
+type Parser interface {
+	Parse(html []byte) ([]models.Product, error)
+}
 
 func Parse(bytesContent []byte) (p []models.ParsedProduct, ids []string, e error) {
 	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(bytesContent))
@@ -73,10 +78,16 @@ func Parse(bytesContent []byte) (p []models.ParsedProduct, ids []string, e error
 
 		parsedProduct := models.ParsedProduct{
 			ProductId: productId,
-			Name:      strings.TrimSpace(nameField),
-			Image:     imageUrl,
-			Url:       shopUrl + productUrl,
-			Price:     productPrice,
+			Title:     strings.TrimSpace(nameField),
+			Image: sql.NullString{
+				String: imageUrl,
+				Valid:  true,
+			},
+			Url: sql.NullString{
+				String: shopUrl + productUrl,
+				Valid:  true,
+			},
+			Price: productPrice,
 		}
 
 		if strings.TrimSpace(productId) == "" {

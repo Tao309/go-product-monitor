@@ -1,23 +1,17 @@
 package scheduler
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
 	"strconv"
+	"sync"
 	"time"
 
-	"gthub.com/Tao309/go-product-monitor/app"
-	"gthub.com/Tao309/go-product-monitor/models"
-	"gthub.com/Tao309/go-product-monitor/parser"
-	"gthub.com/Tao309/go-product-monitor/repositories"
+	"github.com/Tao309/go-product-monitor/app"
+	"github.com/Tao309/go-product-monitor/models"
 )
-
-type ShopConfig struct {
-	Code        string
-	Url         string
-	ProductsUrl string
-}
 
 const (
 	modeOnce       = "once"
@@ -60,106 +54,33 @@ func startShopChecking(application *app.App) error {
 	log.Println("> Start shop checking...")
 	defer log.Println("< End shop checking")
 
-	shops := map[string]ShopConfig{
-		"shop_01": {
-			Code:        os.Getenv("SHOP_01_CODE"),
-			Url:         os.Getenv("SHOP_01_URL"),
-			ProductsUrl: os.Getenv("SHOP_01_PRODUCTS_URL"),
-		},
+	var checkErrors []error
+
+	var (
+		wg sync.WaitGroup
+		mu sync.Mutex
+	)
+	wg.Add(len(application.Shops))
+
+	for i := range application.Shops {
+		shop := &application.Shops[i]
+
+		go func() {
+			defer wg.Done()
+
+			if err := CheckNewProducts(shop, application); err != nil {
+				mu.Lock()
+				checkErrors = append(checkErrors, fmt.Errorf("[%s] Shop checking failed: %v", shop.Code, err))
+				mu.Unlock()
+			}
+		}()
 	}
 
-	for _, shop := range shops {
-		if err := checkShop(shop.Code, application); err != nil {
-			log.Printf("[%s] Shop checking failed: %v", shop.Code, err)
-			return err
-		}
-	}
+	wg.Wait()
 
-	return nil
+	return errors.Join(checkErrors...)
 }
 
-func checkShop(shopCode string, application *app.App) error {
-	log.SetPrefix("[" + shopCode + "] ")
-	log.Println("> start")
-
-	defer log.SetPrefix("")
-	defer log.Println("< end")
-
-	productRepo := repositories.NewProductRepository(application.DB)
-
-	bytes, err := application.Fetcher.Fetch(os.Getenv("SHOP_01_PRODUCTS_URL"))
-	if err != nil {
-		return fmt.Errorf("fetch products: %w", err)
-	}
-
-	parsedProducts, parsedProductsIds, err := parser.Parse(bytes)
-	if err != nil {
-		return fmt.Errorf("parse products: %w", err)
-	}
-
-	log.Println("Parsed products:", len(parsedProducts))
-
-	if len(parsedProducts) == 0 {
-		log.Println("No parsed products found")
-		return nil
-	}
-
-	if len(parsedProductsIds) == 0 {
-		log.Println("No parsed products ids found")
-		return nil
-	}
-
-	existingProductIDs, err := productRepo.GetExistingProductIds(parsedProductsIds)
-	if err != nil {
-		return fmt.Errorf("get existing products: %w", err)
-	}
-
-	log.Println("Existing IDs:", len(existingProductIDs))
-
-	existing := make(map[string]bool)
-
-	for _, existingProductID := range existingProductIDs {
-		existing[existingProductID] = true
-	}
-
-	var newProducts []models.Product
-
-	for _, parsedProduct := range parsedProducts {
-		if !existing[parsedProduct.ProductId] {
-			newProducts = append(newProducts, models.Product{
-				ProductId: parsedProduct.ProductId,
-				Name:      parsedProduct.Name,
-				ShopCode:  shopCode,
-				Image:     parsedProduct.Image,
-				Url:       parsedProduct.Url,
-				Price:     parsedProduct.Price,
-			})
-		}
-	}
-
-	if len(newProducts) == 0 {
-		log.Println("No new products found for creating")
-		return nil
-	}
-
-	log.Println("New Products Found:", len(newProducts))
-
-	affected, err := productRepo.CreateMany(newProducts)
-	if err != nil {
-		return fmt.Errorf("save products: %w", err)
-	}
-
-	log.Println("Products added:", affected)
-
-	if affected > 0 {
-		application.Notifier.NotifyNewProducts(newProducts)
-	}
-
-	return nil
-}
-
-func checkError(err error) {
-	if err != nil {
-		log.Fatal(err)
-	}
+func shopLog(shop *models.Shop, message string, args ...any) {
+	log.Printf("["+shop.Code+"] "+message, args...)
 }

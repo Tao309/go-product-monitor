@@ -5,10 +5,13 @@ import (
 	"os"
 	"sync"
 
+	"github.com/Tao309/go-product-monitor/bootstrap"
+	"github.com/Tao309/go-product-monitor/scheduler"
 	_ "github.com/go-sql-driver/mysql"
-	"gthub.com/Tao309/go-product-monitor/bootstrap"
-	"gthub.com/Tao309/go-product-monitor/scheduler"
 )
+
+const exitCodeSuccess = 0
+const exitCodeError = 1
 
 func main() {
 	os.Exit(run())
@@ -46,8 +49,8 @@ func run() int {
 
 		wg.Wait()
 
-		return 1
+		return exitCodeError
 	}
 
-	return 0
+	return exitCodeSuccess
 }

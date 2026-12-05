@@ -1,13 +1,16 @@
 package app
 
 import (
+	"github.com/Tao309/go-product-monitor/fetcher"
+	"github.com/Tao309/go-product-monitor/models"
+	appNotifier "github.com/Tao309/go-product-monitor/notifier"
 	"github.com/jmoiron/sqlx"
-	"gthub.com/Tao309/go-product-monitor/fetcher"
-	appNotifier "gthub.com/Tao309/go-product-monitor/notifier"
 )
 
 type App struct {
 	DB       *sqlx.DB
 	Notifier *appNotifier.Notifier
 	Fetcher  *fetcher.Fetcher
+	Shops    []models.Shop
+	UserId   int64
 }

@@ -13,7 +13,7 @@
 
 ## Стек
 
-- Go (`go.mod`: `go 1.26.3`, module `gthub.com/Tao309/go-product-monitor`)
+- Go (`go.mod`: `go 1.26.3`, module `github.com/Tao309/go-product-monitor`)
 - MySQL + `sqlx` + `go-sql-driver/mysql`
 - `goquery` для парсинга HTML
 - `godotenv` для загрузки переменных окружения из `.env`
@@ -46,7 +46,7 @@
    - в режиме `once` — одна проверка и завершение;
    - в режиме `continuous` — проверка сразу при старте, затем пауза на `SCHEDULER_INTERVAL` минут и повтор.
 5. Во время проверки:
-   - загружается HTML по `SHOP_01_PRODUCTS_URL`;
+   - загружается HTML по `SHOP_01_NEW_PRODUCTS_URL`;
    - парсятся карточки товаров из каталога;
    - из БД выбираются уже существующие `product_id`;
    - в таблицу `products` сохраняются только новые товары;
@@ -74,7 +74,7 @@
 | `SCHEDULER_INTERVAL` | Интервал проверки в минутах, используется при `continuous` |
 | `SHOP_01_CODE` | Код магазина (используется в логах и сохраняется в поле `shop_code`) |
 | `SHOP_01_URL` | Базовый URL магазина, используется для сборки ссылок на товар/изображение |
-| `SHOP_01_PRODUCTS_URL` | URL страницы каталога для парсинга |
+| `SHOP_01_NEW_PRODUCTS_URL` | URL страницы каталога для парсинга |
 | `VK_USER_ID` | peer/user ID получателя сообщений |
 | `VK_ACCESS_TOKEN` | Токен доступа VK |
 | `VK_API_VERSION` | Версия VK API |
@@ -94,7 +94,7 @@ SCHEDULER_INTERVAL=30
 
 SHOP_01_CODE=shop_01
 SHOP_01_URL=https://example.com
-SHOP_01_PRODUCTS_URL=https://example.com/catalog/
+SHOP_01_NEW_PRODUCTS_URL=https://example.com/catalog/
 
 VK_USER_ID=123456
 VK_ACCESS_TOKEN=your_token

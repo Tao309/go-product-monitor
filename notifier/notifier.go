@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
-	maxClient "gthub.com/Tao309/go-product-monitor/internal/messenger/max"
-	"gthub.com/Tao309/go-product-monitor/internal/messenger/telegram"
-	"gthub.com/Tao309/go-product-monitor/internal/messenger/vk"
-	"gthub.com/Tao309/go-product-monitor/models"
+	maxClient "github.com/Tao309/go-product-monitor/internal/messenger/max"
+	"github.com/Tao309/go-product-monitor/internal/messenger/telegram"
+	"github.com/Tao309/go-product-monitor/internal/messenger/vk"
+	"github.com/Tao309/go-product-monitor/models"
 )
 
 type Notifier struct {
@@ -74,7 +74,7 @@ func NewNotifier() *Notifier {
 	}
 }
 
-func (n *Notifier) NotifyNewProducts(products []models.Product) {
+func (n *Notifier) NotifyNewParsedProducts(shop *models.Shop, products []models.ParsedProduct) {
 	if len(products) <= 0 {
 		return
 	}
@@ -82,9 +82,9 @@ func (n *Notifier) NotifyNewProducts(products []models.Product) {
 	for i := 0; i < len(products); i += 10 {
 		end := min(i+10, len(products))
 
-		batchProducts := products[i:end]
+		batchParsedProducts := products[i:end]
 
-		message := FormatNewProducts(batchProducts)
+		message := FormatNewParsedProducts(batchParsedProducts)
 
 		var wg sync.WaitGroup
 		wg.Add(3)
@@ -94,7 +94,7 @@ func (n *Notifier) NotifyNewProducts(products []models.Product) {
 
 			err := n.sendVk(message)
 			if err != nil {
-				log.Println("Fail send VK message to user_id:", n.VK.UserId)
+				shopLog(shop, "Fail send VK message to user_id: %d:", n.VK.UserId)
 			}
 		}()
 
@@ -103,7 +103,7 @@ func (n *Notifier) NotifyNewProducts(products []models.Product) {
 
 			err := n.sendTelegram(message)
 			if err != nil {
-				log.Println("Fail send Telegram message to chat_id:", n.Telegram.ChatID)
+				shopLog(shop, "Fail send Telegram message to chat_id: %d:", n.Telegram.ChatID)
 			}
 		}()
 
@@ -112,13 +112,13 @@ func (n *Notifier) NotifyNewProducts(products []models.Product) {
 
 			err := n.sendMax(message)
 			if err != nil {
-				log.Println("Fail send Max message to user_id:", n.Max.UserID)
+				shopLog(shop, "Fail send Max message to user_id: %d:", n.Max.UserID)
 			}
 		}()
 
 		wg.Wait()
 
-		log.Println("Отправлены уведомления по товарам:", len(products))
+		shopLog(shop, "Отправлены уведомления по товарам: %d:", len(products))
 	}
 }
 
@@ -182,4 +182,8 @@ func (n *Notifier) NotifyErrorToEmail(err error) error {
 	)
 
 	return n.sendEmail(message)
+}
+
+func shopLog(shop *models.Shop, message string, args ...any) {
+	log.Printf("["+shop.Code+"] "+message, args...)
 }

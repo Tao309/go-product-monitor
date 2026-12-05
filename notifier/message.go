@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"gthub.com/Tao309/go-product-monitor/models"
+	"github.com/Tao309/go-product-monitor/models"
 )
 
-func FormatNewProducts(products []models.Product) string {
+func FormatNewParsedProducts(products []models.ParsedProduct) string {
 	var message strings.Builder
 
 	message.WriteString(fmt.Sprintf("Появились новые товары: %d\n\n", len(products)))
@@ -20,10 +20,10 @@ func FormatNewProducts(products []models.Product) string {
 				"🏪 Магазин: %s\n"+
 				"💰 Цена: %.2f ₽\n"+
 				"🔗 Ссылка: %s\n",
-			batchProduct.Name,
+			batchProduct.Title,
 			batchProduct.ShopCode,
 			batchProduct.Price,
-			batchProduct.Url,
+			batchProduct.Url.String,
 		))
 	}
 

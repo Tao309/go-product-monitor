@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"gthub.com/Tao309/go-product-monitor/internal/httpclient"
+	"github.com/Tao309/go-product-monitor/internal/httpclient"
 )
 
 type Response struct {
