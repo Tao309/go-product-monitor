@@ -12,5 +12,5 @@ type App struct {
 	Notifier *appNotifier.Notifier
 	Fetcher  *fetcher.Fetcher
 	Shops    []models.Shop
-	UserId   int64
+	User     *models.User
 }

@@ -13,7 +13,7 @@ const (
 			domain,
 			url,
 			created_at
-		FROM shops
+		FROM ` + models.ShopTable + `
 		`
 )
 

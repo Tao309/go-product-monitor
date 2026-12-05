@@ -68,7 +68,7 @@ func CheckNewProducts(shop *models.Shop, application *app.App) error {
 				Title:         parsedProduct.Title,
 				Image:         parsedProduct.Image,
 				Url:           parsedProduct.Url,
-				UserCreatedId: application.UserId,
+				UserCreatedId: application.User.Id,
 			})
 
 			parsedProduct.ShopCode = shop.Code

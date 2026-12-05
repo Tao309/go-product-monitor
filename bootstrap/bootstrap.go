@@ -1,9 +1,6 @@
 package bootstrap
 
 import (
-	"os"
-	"strconv"
-
 	"github.com/Tao309/go-product-monitor/app"
 	"github.com/Tao309/go-product-monitor/db"
 	"github.com/Tao309/go-product-monitor/fetcher"
@@ -25,7 +22,6 @@ func Initialize() (*app.App, error) {
 
 	shops, err := repositories.NewShopRepository(database).GetAll()
 	if err != nil {
-		_ = database.Close()
 		return nil, err
 	}
 
@@ -35,7 +31,9 @@ func Initialize() (*app.App, error) {
 		}
 	}
 
-	userId, err := strconv.ParseInt(os.Getenv("USER_ID"), 10, 64)
+	userRepo := repositories.NewUserRepository(database)
+
+	user, err := userRepo.GetByTokenHash()
 	if err != nil {
 		return nil, err
 	}
@@ -45,6 +43,6 @@ func Initialize() (*app.App, error) {
 		Notifier: appNotifier.NewNotifier(),
 		Fetcher:  fetcher.NewFetcher(),
 		Shops:    shops,
-		UserId:   userId,
+		User:     user,
 	}, nil
 }

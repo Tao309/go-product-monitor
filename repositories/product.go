@@ -22,7 +22,7 @@ const (
 		    s.url AS 'shop_url',
 		    s.created_at AS 'shop_created_at'
 		FROM ` + models.ProductTable + ` p
-		INNER JOIN shops s ON s.id = p.shop_id
+		INNER JOIN ` + models.ShopTable + ` s ON s.id = p.shop_id
 		WHERE s.type = ?
 		ORDER BY p.created_at DESC
 		LIMIT 100
