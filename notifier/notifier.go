@@ -84,7 +84,7 @@ func (n *Notifier) NotifyNewParsedProducts(shop *models.Shop, products []models.
 
 		batchParsedProducts := products[i:end]
 
-		message := FormatNewParsedProducts(batchParsedProducts)
+		message := FormatNewParsedProducts(shop, batchParsedProducts)
 
 		var wg sync.WaitGroup
 		wg.Add(3)

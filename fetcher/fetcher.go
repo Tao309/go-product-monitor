@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"time"
 )
 
@@ -20,7 +21,16 @@ func NewFetcher() *Fetcher {
 }
 
 func (f *Fetcher) Fetch(url string) (bytes []byte, error error) {
-	resp, err := http.Get(url)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("User-Agent", os.Getenv("USER_AGENT"))
+	req.Header.Set("Accept", "text/html,application/xhtml+xml")
+	req.Header.Set("Accept-Language", "ru-RU,ru;q=0.9")
+
+	resp, err := f.Client.Do(req)
 	if err != nil {
 		return nil, err
 	}

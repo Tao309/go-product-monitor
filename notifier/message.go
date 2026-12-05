@@ -8,10 +8,10 @@ import (
 	"github.com/Tao309/go-product-monitor/models"
 )
 
-func FormatNewParsedProducts(products []models.ParsedProduct) string {
+func FormatNewParsedProducts(shop *models.Shop, products []models.ParsedProduct) string {
 	var message strings.Builder
 
-	message.WriteString(fmt.Sprintf("Появились новые товары: %d\n\n", len(products)))
+	message.WriteString(fmt.Sprintf("Появились новые товары на %s: %d\n\n", shop.Code, len(products)))
 
 	for _, batchProduct := range products {
 		message.WriteString("\n━━━━━━━━━━━━━━\n\n")
@@ -19,7 +19,7 @@ func FormatNewParsedProducts(products []models.ParsedProduct) string {
 			"📦 %s\n"+
 				"🏪 Магазин: %s\n"+
 				"💰 Цена: %.2f ₽\n"+
-				"🔗 Ссылка: %s\n",
+				"🔗 %s\n",
 			batchProduct.Title,
 			batchProduct.ShopCode,
 			batchProduct.Price,

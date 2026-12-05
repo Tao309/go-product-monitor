@@ -13,13 +13,15 @@ func Initialize() (*app.App, error) {
 		return nil, err
 	}
 
+	// > database
 	database, err := db.Connect()
 	if err != nil {
 		return nil, err
 	}
+	// < database
 
+	// > shop
 	shopConfigs := LoadShopConfigs()
-
 	shops, err := repositories.NewShopRepository(database).GetAll()
 	if err != nil {
 		return nil, err
@@ -30,19 +32,29 @@ func Initialize() (*app.App, error) {
 			shops[i].Config = shopConfig
 		}
 	}
+	// < shop
 
+	// > parser
+	parserConfig, err := LoadParserConfig()
+	if err != nil {
+		return nil, err
+	}
+	// < parser
+
+	// > user repository
 	userRepo := repositories.NewUserRepository(database)
-
 	user, err := userRepo.GetByTokenHash()
 	if err != nil {
 		return nil, err
 	}
+	// < user repository
 
 	return &app.App{
-		DB:       database,
-		Notifier: appNotifier.NewNotifier(),
-		Fetcher:  fetcher.NewFetcher(),
-		Shops:    shops,
-		User:     user,
+		DB:           database,
+		Notifier:     appNotifier.NewNotifier(),
+		Fetcher:      fetcher.NewFetcher(),
+		Shops:        shops,
+		User:         user,
+		ParserConfig: parserConfig,
 	}, nil
 }

@@ -21,18 +21,28 @@ func CheckNewProducts(shop *models.Shop, application *app.App) error {
 
 		return nil
 	}
+
 	shopLog(shop, "> start")
 
 	defer shopLog(shop, "> end")
 
 	productRepo := repositories.NewProductRepository(application.DB)
 
-	bytes, err := application.Fetcher.Fetch(shop.Config.NewProductsUrl)
+	html, err := application.Fetcher.Fetch(shop.Config.NewProductsUrl)
 	if err != nil {
 		return fmt.Errorf("fetch products: %w", err)
 	}
 
-	parsedProducts, parsedProductsIds, err := parser.Parse(bytes)
+	// > parsing
+	shopCode := shop.Code
+	storeConfig, exists := application.ParserConfig.Stores[shopCode]
+	if !exists {
+		return fmt.Errorf("parser config not found for: %s", shopCode)
+	}
+
+	shopParser := parser.New(storeConfig)
+
+	parsedProducts, parsedProductsIds, err := shopParser.ParseProducts(shop, html)
 	if err != nil {
 		return fmt.Errorf("parse products: %w", err)
 	}
@@ -43,6 +53,7 @@ func CheckNewProducts(shop *models.Shop, application *app.App) error {
 		shopLog(shop, "No parsed products found")
 		return nil
 	}
+	// < parsing
 
 	existingProductIDs, err := productRepo.GetExistingShopProductIds(parsedProductsIds)
 	if err != nil {
