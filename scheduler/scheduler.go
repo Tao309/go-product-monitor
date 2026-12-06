@@ -70,7 +70,13 @@ func startShopChecking(application *app.App) error {
 
 			if err := CheckNewProducts(shop, application); err != nil {
 				mu.Lock()
-				checkErrors = append(checkErrors, fmt.Errorf("[%s] Shop checking failed: %v", shop.Code, err))
+				checkErrors = append(checkErrors, fmt.Errorf("[%s] CheckNewProducts failed: %v", shop.Code, err))
+				mu.Unlock()
+			}
+
+			if err := CheckMonitoredProducts(shop, application); err != nil {
+				mu.Lock()
+				checkErrors = append(checkErrors, fmt.Errorf("[%s] CheckMonitoredProducts failed: %v", shop.Code, err))
 				mu.Unlock()
 			}
 		}()

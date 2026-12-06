@@ -47,6 +47,12 @@ func Initialize() (*app.App, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	monitoredProducts, err := userRepo.GetMonitoredProducts(user)
+	if err != nil {
+		return nil, err
+	}
+	user.MonitoredProducts = monitoredProducts
 	// < user repository
 
 	return &app.App{

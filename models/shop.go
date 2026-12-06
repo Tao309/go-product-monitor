@@ -18,8 +18,10 @@ type Shop struct {
 }
 
 type ShopConfig struct {
-	Code            string
-	Url             string
-	NewProductsUrl  string
-	ScanNewProducts bool
+	Code                  string
+	Url                   string
+	NewProductsUrl        string
+	ScanNewProducts       bool
+	ScanMonitoredProducts bool
+	ProductUrl            string
 }

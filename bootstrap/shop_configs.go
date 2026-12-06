@@ -19,10 +19,12 @@ func LoadShopConfigs() map[string]models.ShopConfig {
 		}
 
 		config[code] = models.ShopConfig{
-			Code:            code,
-			Url:             os.Getenv(prefix + "_URL"),
-			NewProductsUrl:  os.Getenv(prefix + "_NEW_PRODUCTS_URL"),
-			ScanNewProducts: os.Getenv(prefix+"_SCAN_NEW_PRODUCTS") == "1",
+			Code:                  code,
+			Url:                   os.Getenv(prefix + "_URL"),
+			NewProductsUrl:        os.Getenv(prefix + "_NEW_PRODUCTS_URL"),
+			ScanNewProducts:       os.Getenv(prefix+"_SCAN_NEW_PRODUCTS") == "1",
+			ScanMonitoredProducts: os.Getenv(prefix+"_SCAN_MONITORRED_PRODUCTS") == "1",
+			ProductUrl:            os.Getenv(prefix + "_PRODUCT_URL"),
 		}
 	}
 

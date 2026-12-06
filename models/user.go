@@ -9,4 +9,6 @@ type User struct {
 	Name      string    `db:"name" json:"name"`
 	Email     string    `db:"email" json:"email"`
 	CreatedAt time.Time `db:"created_at" json:"created_at"`
+
+	MonitoredProducts map[string][]MonitoredProduct `db:"-" json:"-"`
 }

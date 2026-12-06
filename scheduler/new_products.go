@@ -22,9 +22,9 @@ func CheckNewProducts(shop *models.Shop, application *app.App) error {
 		return nil
 	}
 
-	shopLog(shop, "> start")
+	shopLog(shop, "> start Scan New Products")
 
-	defer shopLog(shop, "> end")
+	defer shopLog(shop, "> end Scan New Products")
 
 	productRepo := repositories.NewProductRepository(application.DB)
 
