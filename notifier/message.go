@@ -17,11 +17,9 @@ func FormatNewParsedProducts(shop *models.Shop, products []models.ParsedProduct)
 		message.WriteString("\n━━━━━━━━━━━━━━\n\n")
 		message.WriteString(fmt.Sprintf(
 			"📦 %s\n"+
-				"🏪 Магазин: %s\n"+
-				"💰 Цена: %.2f ₽\n"+
+				"💰 Цена: %d ₽\n"+
 				"🔗 %s\n",
 			batchProduct.Title,
-			batchProduct.ShopCode,
 			batchProduct.Price,
 			batchProduct.Url.String,
 		))

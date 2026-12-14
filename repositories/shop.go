@@ -1,12 +1,14 @@
-package repositories
+﻿package repositories
 
 import (
+	"context"
+
 	"github.com/Tao309/go-product-monitor/models"
 	"github.com/jmoiron/sqlx"
 )
 
 const (
-	queryGetAllShops = `
+	queryAllShops = `
 		SELECT 
 			id,
 			code,
@@ -27,18 +29,8 @@ func NewShopRepository(db *sqlx.DB) *ShopRepository {
 	}
 }
 
-func (r *ShopRepository) GetAll() ([]models.Shop, error) {
-	rows, err := r.DB.Queryx(queryGetAllShops)
-	if err != nil {
-		return nil, err
-	}
-
-	defer func() { _ = rows.Close() }()
-
+func (r *ShopRepository) All(ctx context.Context) ([]models.Shop, error) {
 	var shops []models.Shop
-
-	err = r.DB.Select(&shops, queryGetAllShops)
-
+	err := r.DB.SelectContext(ctx, &shops, queryAllShops)
 	return shops, err
-
 }

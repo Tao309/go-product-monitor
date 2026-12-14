@@ -47,7 +47,7 @@ func (p *Parser) ParseProducts(shop *models.Shop, html []byte) ([]models.ParsedP
 	parsedProducts := make([]models.ParsedProduct, 0, length)
 	parsedProductsIds := make([]string, 0, length)
 
-	shopUrl := shop.Url.String
+	shopUrl := shop.Config.Url
 
 	doc.Find(p.Config.Products.Item).Each(func(i int, item *goquery.Selection) {
 		productUrl, found := getFieldValue(item, p.Config.Products.Url)
@@ -73,20 +73,6 @@ func (p *Parser) ParseProducts(shop *models.Shop, html []byte) ([]models.ParsedP
 			return
 		}
 
-		var productPrice float64
-		priceText, found := getFieldValue(item, p.Config.Products.Price)
-		if !found {
-			log.Println("failed to find product price")
-			return
-		}
-
-		priceText = strings.ReplaceAll(priceText, ".", "")
-
-		productPrice, err := strconv.ParseFloat(priceText, 64)
-		if err != nil {
-			productPrice = 0
-		}
-
 		title, found := getFieldValue(item, p.Config.Products.Title)
 		if !found {
 			log.Println("failed to find product title")
@@ -94,6 +80,20 @@ func (p *Parser) ParseProducts(shop *models.Shop, html []byte) ([]models.ParsedP
 		}
 
 		title = strings.TrimSpace(title)
+
+		priceText, found := getFieldValue(item, p.Config.Products.Price)
+		if !found {
+			log.Println("failed to find product price", title)
+			return
+		}
+
+		productPrice, err := parsePrice(priceText)
+		if err != nil {
+			log.Println("failed to parsePrice price", title)
+			return
+		}
+
+		log.Println("["+shop.Code+"]", title, shopUrl, imageUrl, productUrl)
 
 		parsedProduct := models.ParsedProduct{
 			ProductId: productID,
@@ -118,4 +118,17 @@ func (p *Parser) ParseProducts(shop *models.Shop, html []byte) ([]models.ParsedP
 	})
 
 	return parsedProducts, parsedProductsIds, nil
+}
+
+func parsePrice(value string) (int64, error) {
+	value = strings.ReplaceAll(value, ".", "")
+
+	value = strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, value)
+
+	return strconv.ParseInt(value, 10, 64)
 }

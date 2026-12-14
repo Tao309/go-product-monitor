@@ -1,6 +1,7 @@
-package scheduler
+﻿package scheduler
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -9,7 +10,11 @@ import (
 	"github.com/Tao309/go-product-monitor/parser"
 )
 
-func CheckMonitoredProducts(shop *models.Shop, application *app.App) error {
+func CheckMonitoredProducts(ctx context.Context, shop *models.Shop, application *app.App) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	if !shop.Config.ScanMonitoredProducts {
 		shopLog(shop, "CheckMonitoredProducts is disabled")
 
@@ -36,28 +41,35 @@ func CheckMonitoredProducts(shop *models.Shop, application *app.App) error {
 	shopParser := parser.New(storeConfig)
 
 	for _, monitoredProduct := range monitoredProducts {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
 		if monitoredProduct.Url == "" {
 			shopLog(shop, "Empty url: %d", monitoredProduct.Id)
 
 			continue
 		}
 
-		time.Sleep(7 * time.Second)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(7 * time.Second):
+		}
 
-		html, err := application.Fetcher.Fetch(monitoredProduct.Url)
+		html, err := application.Fetcher.Fetch(ctx, monitoredProduct.Url)
 		if err != nil {
-			shopLog(shop, "Fetch error: %d %w", monitoredProduct.Id, err)
+			shopLog(shop, "Fetch error: %d %v", monitoredProduct.Id, err)
 			continue
 		}
 
 		parsedProduct, err := shopParser.ParseProduct(shop, html)
 		if err != nil {
-			shopLog(shop, "parse product error: %d %w", monitoredProduct.Id, err)
+			shopLog(shop, "parse product error: %d %v", monitoredProduct.Id, err)
 			continue
 		}
 
-		fmt.Println("parsedProduct", parsedProduct)
-
+		_ = parsedProduct
 	}
 
 	return nil

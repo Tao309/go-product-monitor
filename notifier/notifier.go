@@ -118,7 +118,7 @@ func (n *Notifier) NotifyNewParsedProducts(shop *models.Shop, products []models.
 
 		wg.Wait()
 
-		shopLog(shop, "Отправлены уведомления по товарам: %d:", len(products))
+		shopLog(shop, "Отправлены уведомления по товарам: %d", len(products))
 	}
 }
 

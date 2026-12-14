@@ -1,67 +1,72 @@
-# Product Monitor
+# Go Product Monitor
 
-Небольшой сервис на Go для мониторинга товаров в интернет-магазине. Приложение периодически или однократно загружает страницу каталога, парсит товары, сохраняет новые позиции в MySQL и отправляет уведомления о найденных новинках в VK.
+Сервис на Go для мониторинга товаров в интернет-магазинах. Приложение загружает страницы каталога, парсит товары по YAML-конфигурации парсера, сохраняет новые позиции в MySQL и отправляет уведомления.
 
 ## Возможности
 
-- Загрузка HTML-страницы каталога по HTTP.
-- Парсинг карточек товаров через `goquery`.
-- Определение новых товаров по `product_id`.
-- Сохранение новых товаров в таблицу MySQL `products`.
-- Отправка уведомлений о новых товарах через VK API (`messages.send`).
-- Два режима работы: однократная проверка или периодический запуск по интервалу.
+- Однократная или периодическая проверка магазинов (`once` / `continuous`).
+- Загрузка HTML-страниц по HTTP с поддержкой отмены запросов через `context.Context`.
+- Парсинг каталога и карточек товаров через `goquery` по правилам из YAML-конфига.
+- Поиск новых товаров по `shop_product_id` и сохранение их в MySQL.
+- Проверка отслеживаемых товаров пользователя.
+- Уведомления о новых товарах в VK, Telegram и MAX (каждый канал включается отдельно).
+- Уведомления об ошибке выполнения в мессенджеры и по email (SMTP).
+- Корректное завершение по сигналам ОС (`SIGINT`, `SIGTERM`).
 
 ## Стек
 
-- Go (`go.mod`: `go 1.26.3`, module `github.com/Tao309/go-product-monitor`)
+- Go (`go 1.26.3`, module `github.com/Tao309/go-product-monitor`)
 - MySQL + `sqlx` + `go-sql-driver/mysql`
 - `goquery` для парсинга HTML
-- `godotenv` для загрузки переменных окружения из `.env`
-- VK API для уведомлений
+- `godotenv` для загрузки переменных окружения
+- `gopkg.in/yaml.v3` для конфигурации парсеров
 
 ## Структура проекта
 
 ```text
 .
-├── bootstrap/      # Инициализация окружения, БД и notifier
+├── app/            # Контейнер зависимостей приложения
+├── bootstrap/      # Загрузка окружения и инициализация зависимостей
 ├── db/             # Подключение к MySQL
-├── fetcher/        # HTTP-загрузка страницы каталога
+├── fetcher/        # HTTP-загрузка страниц
 ├── internal/
-│   └── messenger/
-│       └── vk/     # Клиент VK API
-├── models/         # Модели ParsedProduct и Product
+│   ├── httpclient/ # Общий HTTP helper
+│   └── messenger/  # Клиенты VK / Telegram / MAX
+├── models/         # Модели домена
 ├── notifier/       # Формирование и отправка уведомлений
-├── parser/         # Парсинг товаров из HTML
-├── repositories/   # Работа с таблицей products
-├── scheduler/      # Режимы запуска и логика проверки магазина
+├── parser/         # Парсинг товаров по конфигурации
+├── repositories/   # Работа с БД
+├── scheduler/      # Планировщик и сценарии проверки
 └── main.go         # Точка входа
 ```
 
 ## Как работает
 
-1. При старте загружается `.env` из текущей рабочей директории.
-2. Создаётся подключение к MySQL (параметры берутся из env, выполняется `Ping`).
-3. Инициализируется VK notifier.
-4. `scheduler` запускает проверку магазина:
-   - в режиме `once` — одна проверка и завершение;
-   - в режиме `continuous` — проверка сразу при старте, затем пауза на `SCHEDULER_INTERVAL` минут и повтор.
-5. Во время проверки:
-   - загружается HTML по `SHOP_01_NEW_PRODUCTS_URL`;
-   - парсятся карточки товаров из каталога;
-   - из БД выбираются уже существующие `product_id`;
-   - в таблицу `products` сохраняются только новые товары;
-   - при наличии новых товаров отправляется уведомление в VK (сообщения разбиваются батчами по 10 товаров).
+1. При старте создаётся корневой `context.Context`, который отменяется по `SIGINT`/`SIGTERM`.
+2. Загружаются переменные окружения.
+3. Выполняется подключение к MySQL и проверка соединения (`PingContext`).
+4. Из БД загружаются магазины и пользователь (по SHA-256 хэшу `USER_TOKEN`), а также список отслеживаемых товаров пользователя.
+5. Загружаются правила парсинга из YAML-конфига (`config/parsers.yaml`).
+6. `scheduler` запускает проверку:
+   - `once` — одна итерация;
+   - `continuous` — проверка сразу при старте, затем повтор через `SCHEDULER_INTERVAL` минут.
+7. Для каждого магазина:
+   - при включённом `ScanNewProducts` загружается каталог, парсятся товары, новые позиции сохраняются в БД;
+   - при включённом `ScanMonitoredProducts` последовательно проверяются отслеживаемые товары пользователя.
+8. После сохранения новых товаров отправляются уведомления.
+9. При отмене контекста приложение завершается штатно; при ошибке выполнения ошибка логируется и отправляются уведомления об ошибке.
 
 ## Требования
 
 - Установленный Go.
 - Доступная MySQL-база данных.
-- Файл `.env` в корне проекта.
-- VK access token и параметры API для отправки сообщений.
+- Настроенные переменные окружения.
+- Локальный YAML-конфиг парсеров (`config/parsers.yaml`).
+- Данные пользователя и магазинов в БД (SQL-миграции в репозитории отсутствуют).
 
 ## Переменные окружения
 
-Приложение читает конфигурацию из `.env`:
+### Основные
 
 | Переменная | Назначение |
 |---|---|
@@ -71,68 +76,92 @@
 | `DB_PASSWORD` | Пароль MySQL |
 | `DB_NAME` | Имя базы данных |
 | `SCHEDULER_MODE` | Режим запуска: `once` или `continuous` |
-| `SCHEDULER_INTERVAL` | Интервал проверки в минутах, используется при `continuous` |
-| `SHOP_01_CODE` | Код магазина (используется в логах и сохраняется в поле `shop_code`) |
-| `SHOP_01_URL` | Базовый URL магазина, используется для сборки ссылок на товар/изображение |
-| `SHOP_01_NEW_PRODUCTS_URL` | URL страницы каталога для парсинга |
-| `VK_USER_ID` | peer/user ID получателя сообщений |
+| `SCHEDULER_INTERVAL` | Интервал проверки в минутах (для `continuous`, должен быть > 0) |
+| `USER_TOKEN` | Токен пользователя для поиска в БД |
+| `USER_AGENT` | User-Agent для HTTP-запросов парсера |
+
+### Магазины
+
+Конфигурация магазинов читается по префиксам `SHOP_01` и `SHOP_02`. Код магазина должен совпадать с `code` в БД и ключом магазина в YAML-конфиге парсера.
+
+| Переменная | Назначение |
+|---|---|
+| `SHOP_01_CODE` | Код магазина |
+| `SHOP_01_URL` | Базовый URL магазина (используется при сборке ссылок) |
+| `SHOP_01_NEW_PRODUCTS_URL` | URL страницы каталога новых товаров|
+| `SHOP_01_SCAN_NEW_PRODUCTS` | Включить проверку новых товаров (`1` / `0`) |
+| `SHOP_01_SCAN_MONITORRED_PRODUCTS` | Включить проверку отслеживаемых товаров (`1` / `0`) |
+| `SHOP_01_PRODUCT_URL` | URL/шаблон страницы товара (поле конфигурации) |
+
+### Уведомления
+
+| Переменная | Назначение |
+|---|---|
+| `VK_ENABLED` | Включить VK (`true` / `false`) |
+| `VK_USER_ID` | peer/user ID получателя VK |
 | `VK_ACCESS_TOKEN` | Токен доступа VK |
 | `VK_API_VERSION` | Версия VK API |
-| `VK_API_URL` | Базовый URL VK API, например `https://api.vk.com/method/` |
+| `VK_API_URL` | Базовый URL VK API |
+| `TELEGRAM_ENABLED` | Включить Telegram (`true` / `false`) |
+| `TELEGRAM_CHAT_ID` | ID чата Telegram |
+| `TELEGRAM_TOKEN` | Токен бота Telegram |
+| `TELEGRAM_API_URL` | Базовый URL Telegram Bot API |
+| `MAX_ENABLED` | Включить MAX (`true` / `false`) |
+| `MAX_USER_ID` | ID пользователя MAX |
+| `MAX_ACCESS_TOKEN` | Токен доступа MAX |
+| `MAX_API_URL` | Базовый URL MAX API |
+| `SMTP_HOST` | SMTP-хост для email-уведомлений об ошибках |
+| `SMTP_PORT` | SMTP-порт |
+| `SMTP_USER` | SMTP-пользователь/отправитель |
+| `SMTP_PASSWORD` | SMTP-пароль |
+| `NOTIFY_EMAIL` | Email получателя уведомлений об ошибках |
 
-Пример `.env`:
+## Конфигурация парсера
 
-```env
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_USER=root
-DB_PASSWORD=password
-DB_NAME=product_monitor
+Парсер ожидает YAML-файл `config/parsers.yaml`. Для каждого магазина задаются правила выборки полей каталога (`products`) и, при необходимости, карточки товара (`product`).
 
-SCHEDULER_MODE=continuous
-SCHEDULER_INTERVAL=30
+Пример структуры (ориентир по коду):
 
-SHOP_01_CODE=shop_01
-SHOP_01_URL=https://example.com
-SHOP_01_NEW_PRODUCTS_URL=https://example.com/catalog/
-
-VK_USER_ID=123456
-VK_ACCESS_TOKEN=your_token
-VK_API_VERSION=5.199
-VK_API_URL=https://api.vk.com/method/
+```yaml
+stores:
+  shop_01:
+    products:
+      item: ".catalog-item"
+      id:
+        source: "url"
+      title:
+        selector: ".title"
+      price:
+        selector: ".price"
+      image:
+        selector: "img"
+        attribute: "data-src"
+      image_extra:
+        selector: "img"
+        attribute: "src"
+      url:
+        selector: "a"
+        attribute: "href"
+    product:
+      title:
+        selector: "h1"
+      price:
+        selector: ".price"
+      image:
+        selector: ".product-image img"
+        attribute: "src"
 ```
 
 ## База данных
 
-В репозитории нет SQL-миграций, требуется таблица `products` со следующими полями:
+В репозитории нет SQL-миграций. По коду используются таблицы:
 
-- `id`
-- `product_id`
-- `name`
-- `shop_code`
-- `image`
-- `price`
-- `url`
-- `created_at`
+- `shops` — магазины (`id`, `code`, `domain`, `url`, `created_at`).
+- `products` — товары (`id`, `shop_product_id`, `shop_id`, `title`, `user_created_id`, `image`, `url`, `updated_at`, `created_at`).
+- `users` — пользователи (`id`, `name`, `email`, `token_hash`, `created_at`).
+- `user_product_monitors` — связи пользователя с отслеживаемыми товарами.
 
-Примерная схема:
-
-```sql
-CREATE TABLE products (
-  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  product_id VARCHAR(255) NOT NULL,
-  name VARCHAR(255) NOT NULL,
-  shop_code VARCHAR(64) NOT NULL,
-  image TEXT NULL,
-  price DECIMAL(10,2) NOT NULL DEFAULT 0,
-  url TEXT NOT NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (id),
-  UNIQUE KEY uq_products_shop_product (shop_code, product_id)
-);
-```
-
-> Схема приведена как ориентир по текущему коду; при необходимости адаптируйте типы и индексы под свою БД.
+Актуальную схему и миграции нужно поддерживать отдельно в вашей среде.
 
 ## Запуск
 
@@ -148,6 +177,17 @@ go run .
 ```bash
 go build -o app .
 ```
+
+Для остановки в режиме `continuous` используйте `Ctrl+C` (SIGINT) или SIGTERM.
+
+## Ограничения и текущие особенности
+
+- SQL-миграции в репозитории отсутствуют; структура БД должна соответствовать ожиданиям кода.
+- Конфигурация магазинов из env сейчас рассчитана на `SHOP_01` и `SHOP_02`.
+- Список магазинов берётся из БД, а URL/флаги сканирования подтягиваются из env по совпадению `code`.
+- Проверка отслеживаемых товаров выполняется последовательно с паузой 7 секунд между запросами.
+- Отправка уведомлений о новых товарах не прерывает основной поток при ошибке отправки (ошибка логируется).
+- При ошибке выполнения приложение пытается отправить уведомления об ошибке в мессенджеры и по email.
 
 ## Лицензия
 

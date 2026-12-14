@@ -11,7 +11,7 @@ type ParsedProduct struct {
 	ShopCode  string
 	Image     sql.NullString
 	Url       sql.NullString
-	Price     float64
+	Price     int64
 }
 
 const ProductTable = "products"
@@ -26,8 +26,10 @@ type ProductWithRelations struct {
 	ShopCreatedAt time.Time      `db:"shop_created_at"`
 }
 
+type MapProduct map[string]Product
+
 type Product struct {
-	Id            int64          `db:"id" json:"id"`
+	ID            int64          `db:"id" json:"id"`
 	ShopProductId string         `db:"shop_product_id" json:"shop_product_id"`
 	Title         string         `db:"title" json:"title"`
 	Image         sql.NullString `db:"image" json:"image"`
@@ -35,6 +37,8 @@ type Product struct {
 	UserCreatedId int64          `db:"user_created_id" json:"user_created_id"`
 	UpdatedAt     time.Time      `db:"updated_at" json:"updated_at"`
 	CreatedAt     time.Time      `db:"created_at" json:"created_at"`
+	MinPrice      int64          `db:"min_price" json:"min_price"`
+	MinPriceDate  time.Time      `db:"min_price_date" json:"min_price_date"`
 
 	// > relations ids
 	ShopId int64 `db:"shop_id" json:"shop_id"`

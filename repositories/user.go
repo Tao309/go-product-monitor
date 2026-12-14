@@ -1,6 +1,7 @@
-package repositories
+﻿package repositories
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -45,29 +46,29 @@ func NewUserRepository(db *sqlx.DB) *UserRepository {
 	}
 }
 
-func (r *UserRepository) GetByTokenHash() (*models.User, error) {
+func (r *UserRepository) GetByTokenHash(ctx context.Context) (*models.User, error) {
 	token := os.Getenv("USER_TOKEN")
 
 	if token == "" {
-		return nil, errors.New("username not found in environment")
+		return nil, errors.New("USER_TOKEN not found in environment")
 	}
 
 	var user models.User
 
-	hash := sha256.Sum256([]byte(os.Getenv("USER_TOKEN")))
+	hash := sha256.Sum256([]byte(token))
 	hashString := hex.EncodeToString(hash[:])
 
-	err := r.DB.Get(&user, queryGetByTokenHash, hashString)
+	err := r.DB.GetContext(ctx, &user, queryGetByTokenHash, hashString)
 
 	if err != nil {
 		return nil, errors.New("user not found by token")
 	}
 
-	return &user, err
+	return &user, nil
 }
 
-func (r *UserRepository) GetMonitoredProducts(user *models.User) (map[string][]models.MonitoredProduct, error) {
-	rows, err := r.DB.Queryx(queryGeMonitoredProducts, user.Id)
+func (r *UserRepository) GetMonitoredProducts(ctx context.Context, user *models.User) (map[string][]models.MonitoredProduct, error) {
+	rows, err := r.DB.QueryxContext(ctx, queryGeMonitoredProducts, user.Id)
 	if err != nil {
 		return nil, err
 	}

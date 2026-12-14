@@ -20,8 +20,7 @@ type Shop struct {
 type ShopConfig struct {
 	Code                  string
 	Url                   string
-	NewProductsUrl        string
 	ScanNewProducts       bool
+	NewProductsUrls       []string
 	ScanMonitoredProducts bool
-	ProductUrl            string
 }

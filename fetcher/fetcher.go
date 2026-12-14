@@ -1,6 +1,7 @@
-package fetcher
+﻿package fetcher
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -20,8 +21,8 @@ func NewFetcher() *Fetcher {
 	}
 }
 
-func (f *Fetcher) Fetch(url string) (bytes []byte, error error) {
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+func (f *Fetcher) Fetch(ctx context.Context, url string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +41,7 @@ func (f *Fetcher) Fetch(url string) (bytes []byte, error error) {
 		return nil, fmt.Errorf("unexpected HTTP status: %s", resp.Status)
 	}
 
-	bytes, err = io.ReadAll(resp.Body)
+	bytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,7 @@
-package scheduler
+﻿package scheduler
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -18,12 +19,15 @@ const (
 	modeContinuous = "continuous"
 )
 
-func Start(application *app.App) error {
+func Start(ctx context.Context, application *app.App) error {
 	mode := os.Getenv("SCHEDULER_MODE")
 
 	switch mode {
 	case modeOnce:
-		if err := startShopChecking(application); err != nil {
+		if err := startShopChecking(ctx, application); err != nil {
+			if errors.Is(err, context.Canceled) {
+				return err
+			}
 			log.Println("Shop checking failed:", err)
 		}
 
@@ -37,11 +41,18 @@ func Start(application *app.App) error {
 		defer ticker.Stop()
 
 		for {
-			if err := startShopChecking(application); err != nil {
+			if err := startShopChecking(ctx, application); err != nil {
+				if errors.Is(err, context.Canceled) {
+					return err
+				}
 				log.Println("Shop checking failed:", err)
 			}
 
-			<-ticker.C
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-ticker.C:
+			}
 		}
 	default:
 		return fmt.Errorf("invalid SCHEDULER_MODE: %s", mode)
@@ -50,7 +61,7 @@ func Start(application *app.App) error {
 	return nil
 }
 
-func startShopChecking(application *app.App) error {
+func startShopChecking(ctx context.Context, application *app.App) error {
 	log.Println("> Start shop checking...")
 	defer log.Println("< End shop checking")
 
@@ -60,6 +71,7 @@ func startShopChecking(application *app.App) error {
 		wg sync.WaitGroup
 		mu sync.Mutex
 	)
+
 	wg.Add(len(application.Shops))
 
 	for i := range application.Shops {
@@ -68,17 +80,24 @@ func startShopChecking(application *app.App) error {
 		go func() {
 			defer wg.Done()
 
-			if err := CheckNewProducts(shop, application); err != nil {
+			if err := ctx.Err(); err != nil {
 				mu.Lock()
-				checkErrors = append(checkErrors, fmt.Errorf("[%s] CheckNewProducts failed: %v", shop.Code, err))
+				checkErrors = append(checkErrors, err)
+				mu.Unlock()
+				return
+			}
+
+			if err := CheckNewProducts(ctx, shop, application); err != nil {
+				mu.Lock()
+				checkErrors = append(checkErrors, fmt.Errorf("[%s] CheckNewProducts failed: %w", shop.Code, err))
 				mu.Unlock()
 			}
 
-			if err := CheckMonitoredProducts(shop, application); err != nil {
-				mu.Lock()
-				checkErrors = append(checkErrors, fmt.Errorf("[%s] CheckMonitoredProducts failed: %v", shop.Code, err))
-				mu.Unlock()
-			}
+			//if err := CheckMonitoredProducts(ctx, shop, application); err != nil {
+			//	mu.Lock()
+			//	checkErrors = append(checkErrors, fmt.Errorf("[%s] CheckMonitoredProducts failed: %w", shop.Code, err))
+			//	mu.Unlock()
+			//}
 		}()
 	}
 

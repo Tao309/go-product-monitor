@@ -1,6 +1,8 @@
-package bootstrap
+﻿package bootstrap
 
 import (
+	"context"
+
 	"github.com/Tao309/go-product-monitor/app"
 	"github.com/Tao309/go-product-monitor/db"
 	"github.com/Tao309/go-product-monitor/fetcher"
@@ -8,13 +10,13 @@ import (
 	"github.com/Tao309/go-product-monitor/repositories"
 )
 
-func Initialize() (*app.App, error) {
+func Initialize(ctx context.Context) (*app.App, error) {
 	if err := LoadEnvironment(); err != nil {
 		return nil, err
 	}
 
 	// > database
-	database, err := db.Connect()
+	database, err := db.Connect(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -22,7 +24,7 @@ func Initialize() (*app.App, error) {
 
 	// > shop
 	shopConfigs := LoadShopConfigs()
-	shops, err := repositories.NewShopRepository(database).GetAll()
+	shops, err := repositories.NewShopRepository(database).All(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -43,16 +45,16 @@ func Initialize() (*app.App, error) {
 
 	// > user repository
 	userRepo := repositories.NewUserRepository(database)
-	user, err := userRepo.GetByTokenHash()
+	user, err := userRepo.GetByTokenHash(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	monitoredProducts, err := userRepo.GetMonitoredProducts(user)
-	if err != nil {
-		return nil, err
-	}
-	user.MonitoredProducts = monitoredProducts
+	//monitoredProducts, err := userRepo.GetMonitoredProducts(ctx, user)
+	//if err != nil {
+	//	return nil, err
+	//}
+	//user.MonitoredProducts = monitoredProducts
 	// < user repository
 
 	return &app.App{

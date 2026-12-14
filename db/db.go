@@ -1,17 +1,15 @@
 package db
 
 import (
+	"context"
 	"fmt"
-	"log"
 	"os"
 	"time"
 
 	"github.com/jmoiron/sqlx"
 )
 
-var DB *sqlx.DB
-
-func Connect() (*sqlx.DB, error) {
+func Connect(ctx context.Context) (*sqlx.DB, error) {
 	host := os.Getenv("DB_HOST")
 	port := os.Getenv("DB_PORT")
 	user := os.Getenv("DB_USER")
@@ -28,8 +26,9 @@ func Connect() (*sqlx.DB, error) {
 		return nil, err
 	}
 
-	if err := db.Ping(); err != nil {
-		log.Fatal(err)
+	if err := db.PingContext(ctx); err != nil {
+		_ = db.Close()
+		return nil, err
 	}
 
 	db.SetMaxOpenConns(10)

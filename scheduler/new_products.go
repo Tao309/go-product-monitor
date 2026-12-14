@@ -1,7 +1,9 @@
-package scheduler
+﻿package scheduler
 
 import (
+	"context"
 	"fmt"
+	"time"
 
 	"github.com/Tao309/go-product-monitor/app"
 	"github.com/Tao309/go-product-monitor/models"
@@ -9,14 +11,18 @@ import (
 	"github.com/Tao309/go-product-monitor/repositories"
 )
 
-func CheckNewProducts(shop *models.Shop, application *app.App) error {
+func CheckNewProducts(ctx context.Context, shop *models.Shop, application *app.App) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	if !shop.Config.ScanNewProducts {
 		shopLog(shop, "CheckNewProducts is disabled")
 
 		return nil
 	}
 
-	if shop.Config.NewProductsUrl == "" {
+	if len(shop.Config.NewProductsUrls) == 0 {
 		shopLog(shop, "NewProductsUrl is empty")
 
 		return nil
@@ -28,34 +34,49 @@ func CheckNewProducts(shop *models.Shop, application *app.App) error {
 
 	productRepo := repositories.NewProductRepository(application.DB)
 
-	html, err := application.Fetcher.Fetch(shop.Config.NewProductsUrl)
-	if err != nil {
-		return fmt.Errorf("fetch products: %w", err)
-	}
+	parsedProducts := make([]models.ParsedProduct, 0)
+	parsedProductsIds := make([]string, 0)
 
-	// > parsing
-	shopCode := shop.Code
-	storeConfig, exists := application.ParserConfig.Stores[shopCode]
-	if !exists {
-		return fmt.Errorf("parser config not found for: %s", shopCode)
-	}
+	for i, url := range shop.Config.NewProductsUrls {
+		if i > 0 {
+			defer time.Sleep(5 * time.Second)
+		}
 
-	shopParser := parser.New(storeConfig)
+		html, err := application.Fetcher.Fetch(ctx, url)
+		if err != nil {
+			shopLog(shop, "fetch products: %w", err.Error())
+			continue
+		}
 
-	parsedProducts, parsedProductsIds, err := shopParser.ParseProducts(shop, html)
-	if err != nil {
-		return fmt.Errorf("parse products: %w", err)
-	}
+		// > parsing
+		shopCode := shop.Code
+		storeConfig, exists := application.ParserConfig.Stores[shopCode]
+		if !exists {
+			shopLog(shop, "parser config not found for: %s", shopCode)
+			continue
+		}
 
-	shopLog(shop, "Parsed products: %d", len(parsedProducts))
+		shopParser := parser.New(storeConfig)
 
-	if len(parsedProducts) == 0 || len(parsedProductsIds) == 0 {
-		shopLog(shop, "No parsed products found")
-		return nil
+		prsdProducts, prsdProductsIds, err := shopParser.ParseProducts(shop, html)
+		if err != nil {
+			shopLog(shop, "parse products: %w", err)
+			continue
+		}
+
+		shopLog(shop, "Parsed products: %d", len(prsdProducts))
+
+		if len(prsdProducts) == 0 || len(prsdProductsIds) == 0 {
+			shopLog(shop, "No parsed products found")
+			continue
+		}
+
+		parsedProducts = append(parsedProducts, prsdProducts...)
+		parsedProductsIds = append(parsedProductsIds, prsdProductsIds...)
 	}
 	// < parsing
 
-	existingProductIDs, err := productRepo.GetExistingShopProductIds(parsedProductsIds)
+	existingProductIDs, err := productRepo.ExistingShopProductIds(shop, ctx, parsedProductsIds)
 	if err != nil {
 		return fmt.Errorf("get existing products: %w", err)
 	}
@@ -80,6 +101,8 @@ func CheckNewProducts(shop *models.Shop, application *app.App) error {
 				Image:         parsedProduct.Image,
 				Url:           parsedProduct.Url,
 				UserCreatedId: application.User.Id,
+				MinPrice:      parsedProduct.Price,
+				MinPriceDate:  time.Now(),
 			})
 
 			parsedProduct.ShopCode = shop.Code
@@ -95,7 +118,7 @@ func CheckNewProducts(shop *models.Shop, application *app.App) error {
 
 	shopLog(shop, "New Products Found: %d", len(newProducts))
 
-	affected, err := productRepo.CreateMany(newProducts)
+	affected, err := productRepo.CreateMany(ctx, shop, application.User.Id, newProducts)
 	if err != nil {
 		return fmt.Errorf("save products: %w", err)
 	}
