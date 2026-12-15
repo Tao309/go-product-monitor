@@ -93,8 +93,6 @@ func (p *Parser) ParseProducts(shop *models.Shop, html []byte) ([]models.ParsedP
 			return
 		}
 
-		log.Println("["+shop.Code+"]", title, shopUrl, imageUrl, productUrl)
-
 		parsedProduct := models.ParsedProduct{
 			ProductId: productID,
 			Title:     title,

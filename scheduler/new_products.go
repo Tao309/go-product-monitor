@@ -30,7 +30,7 @@ func CheckNewProducts(ctx context.Context, shop *models.Shop, application *app.A
 
 	shopLog(shop, "> start Scan New Products")
 
-	defer shopLog(shop, "> end Scan New Products")
+	defer shopLog(shop, "< end Scan New Products")
 
 	productRepo := repositories.NewProductRepository(application.DB)
 
