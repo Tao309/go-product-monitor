@@ -17,8 +17,6 @@ func CheckNewProducts(ctx context.Context, shop *models.Shop, application *app.A
 	}
 
 	if !shop.Config.ScanNewProducts {
-		shopLog(shop, "CheckNewProducts is disabled")
-
 		return nil
 	}
 
