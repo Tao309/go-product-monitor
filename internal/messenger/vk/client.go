@@ -38,7 +38,7 @@ func NewClient(enabled bool, accessToken string, apiVersion string, apiUrl strin
 		APIUrl:      apiUrl,
 		UserId:      userId,
 		HTTPClient: &http.Client{
-			Timeout: 5 * time.Second,
+			Timeout: 20 * time.Second,
 		},
 	}
 }

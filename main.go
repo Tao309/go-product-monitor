@@ -35,7 +35,7 @@ func run() int {
 
 	if err := scheduler.Start(ctx, application); err != nil {
 		if errors.Is(err, context.Canceled) {
-			log.Println("Application stopped gracefully")
+			log.Println("Application completed")
 			return exitCodeSuccess
 		}
 

@@ -33,7 +33,7 @@ func NewClient(enabled bool, accessToken string, apiUrl string, chatId int64) *C
 		APIURL:      apiUrl,
 		UserID:      chatId,
 		HTTPClient: &http.Client{
-			Timeout: 5 * time.Second,
+			Timeout: 20 * time.Second,
 		},
 	}
 }
