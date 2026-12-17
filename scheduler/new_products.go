@@ -26,18 +26,19 @@ func CheckNewProducts(ctx context.Context, shop *models.Shop, application *app.A
 		return nil
 	}
 
-	shopLog(shop, "start check new products")
+	shopLog(shop, "start")
 
-	defer shopLog(shop, "end check new products")
+	defer shopLog(shop, "end")
 
 	productRepo := repositories.NewProductRepository(application)
 
 	parsedProducts := make([]models.ParsedProduct, 0)
 	parsedProductsIds := make([]string, 0)
+	nowTime := time.Now()
 
 	for i, url := range shop.Config.NewProductsUrls {
 		if i > 0 {
-			defer time.Sleep(5 * time.Second)
+			time.Sleep(5 * time.Second)
 		}
 
 		html, err := application.Fetcher.Fetch(ctx, url)
@@ -79,8 +80,6 @@ func CheckNewProducts(ctx context.Context, shop *models.Shop, application *app.A
 		return fmt.Errorf("get existing products: %w", err)
 	}
 
-	shopLog(shop, "found IDs: %d", len(mapProducts))
-
 	newParsedProducts := make([]models.ParsedProduct, 0, len(parsedProducts))
 	createPool := make([]models.Product, 0, len(parsedProducts))
 	updatePool := make([]models.Product, 0, len(parsedProducts))
@@ -96,7 +95,7 @@ func CheckNewProducts(ctx context.Context, shop *models.Shop, application *app.A
 			Url:           parsedProduct.Url,
 			UserCreatedId: application.User.Id,
 			MinPrice:      &parsedProduct.Price,
-			MinPriceDate:  time.Now(),
+			MinPriceDate:  &nowTime,
 		}
 
 		// Создаём новый товар
@@ -110,11 +109,9 @@ func CheckNewProducts(ctx context.Context, shop *models.Shop, application *app.A
 		}
 
 		// Проверка цены товара и возможное создание новой цены для товара
-		if parsedProduct.Price >= mapProduct.GetMinPrice() {
-			continue
+		if mapProduct.GetMinPrice() == 0 || mapProduct.GetMinPriceDate().IsZero() || parsedProduct.Price < mapProduct.GetMinPrice() {
+			updatePool = append(updatePool, poolItem)
 		}
-
-		updatePool = append(updatePool, poolItem)
 	}
 
 	if len(updatePool) > 0 {
@@ -123,7 +120,7 @@ func CheckNewProducts(ctx context.Context, shop *models.Shop, application *app.A
 			Shop:         shop,
 			ProductItems: &updatePool,
 			MapProducts:  mapProducts,
-			NowTime:      time.Now(),
+			NowTime:      nowTime,
 		})
 
 		if err != nil {
@@ -141,7 +138,7 @@ func CheckNewProducts(ctx context.Context, shop *models.Shop, application *app.A
 			Shop:         shop,
 			ProductItems: &createPool,
 			MapProducts:  mapProducts,
-			NowTime:      time.Now(),
+			NowTime:      nowTime,
 		})
 
 		if err != nil {

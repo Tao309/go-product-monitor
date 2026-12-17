@@ -36,7 +36,7 @@ type Product struct {
 	UpdatedAt     time.Time      `db:"updated_at" json:"updated_at"`
 	CreatedAt     time.Time      `db:"created_at" json:"created_at"`
 	MinPrice      *int64         `db:"min_price" json:"min_price"`
-	MinPriceDate  time.Time      `db:"min_price_date" json:"min_price_date"`
+	MinPriceDate  *time.Time     `db:"min_price_date" json:"min_price_date"`
 
 	// > relations ids
 	ShopId int64 `db:"shop_id" json:"shop_id"`
@@ -55,4 +55,14 @@ func (p *Product) GetMinPrice() int64 {
 	}
 
 	return minPrice
+}
+
+func (p *Product) GetMinPriceDate() time.Time {
+	minPriceDate := time.Time{}
+
+	if p.MinPriceDate != nil {
+		minPriceDate = *p.MinPriceDate
+	}
+
+	return minPriceDate
 }
