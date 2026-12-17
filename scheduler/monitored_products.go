@@ -16,8 +16,6 @@ func CheckMonitoredProducts(ctx context.Context, shop *models.Shop, application 
 	}
 
 	if !shop.Config.ScanMonitoredProducts {
-		shopLog(shop, "CheckMonitoredProducts is disabled")
-
 		return nil
 	}
 
@@ -28,9 +26,6 @@ func CheckMonitoredProducts(ctx context.Context, shop *models.Shop, application 
 
 		return nil
 	}
-
-	shopLog(shop, "> start Check Monitored Products")
-	defer shopLog(shop, "> end Check Monitored Products")
 
 	shopCode := shop.Code
 	storeConfig, exists := application.ParserConfig.Stores[shopCode]

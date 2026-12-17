@@ -26,11 +26,11 @@ func CheckNewProducts(ctx context.Context, shop *models.Shop, application *app.A
 		return nil
 	}
 
-	shopLog(shop, "> start Scan New Products")
+	shopLog(shop, "start check new products")
 
-	defer shopLog(shop, "< end Scan New Products")
+	defer shopLog(shop, "end check new products")
 
-	productRepo := repositories.NewProductRepository(application.DB)
+	productRepo := repositories.NewProductRepository(application)
 
 	parsedProducts := make([]models.ParsedProduct, 0)
 	parsedProductsIds := make([]string, 0)
@@ -62,10 +62,10 @@ func CheckNewProducts(ctx context.Context, shop *models.Shop, application *app.A
 			continue
 		}
 
-		shopLog(shop, "Parsed products: %d", len(prsdProducts))
+		shopLog(shop, "parsed products: %d", len(prsdProducts))
 
 		if len(prsdProducts) == 0 || len(prsdProductsIds) == 0 {
-			shopLog(shop, "No parsed products found")
+			shopLog(shop, "no parsed products found")
 			continue
 		}
 
@@ -74,57 +74,85 @@ func CheckNewProducts(ctx context.Context, shop *models.Shop, application *app.A
 	}
 	// < parsing
 
-	existingProductIDs, err := productRepo.ExistingShopProductIds(shop, ctx, parsedProductsIds)
+	mapProducts, err := productRepo.MapProducts(ctx, shop, parsedProductsIds)
 	if err != nil {
 		return fmt.Errorf("get existing products: %w", err)
 	}
 
-	shopLog(shop, "Existing IDs: %d", len(existingProductIDs))
+	shopLog(shop, "found IDs: %d", len(mapProducts))
 
-	existing := make(map[string]bool)
-
-	for _, existingProductID := range existingProductIDs {
-		existing[existingProductID] = true
-	}
-
-	var newProducts []models.Product
-	var newParsedProducts []models.ParsedProduct
+	newParsedProducts := make([]models.ParsedProduct, 0, len(parsedProducts))
+	createPool := make([]models.Product, 0, len(parsedProducts))
+	updatePool := make([]models.Product, 0, len(parsedProducts))
 
 	for _, parsedProduct := range parsedProducts {
-		if !existing[parsedProduct.ProductId] {
-			newProducts = append(newProducts, models.Product{
-				ShopProductId: parsedProduct.ProductId,
-				ShopId:        shop.Id,
-				Title:         parsedProduct.Title,
-				Image:         parsedProduct.Image,
-				Url:           parsedProduct.Url,
-				UserCreatedId: application.User.Id,
-				MinPrice:      parsedProduct.Price,
-				MinPriceDate:  time.Now(),
-			})
+		mapProduct, ok := mapProducts[parsedProduct.ProductId]
+
+		poolItem := models.Product{
+			ShopProductId: parsedProduct.ProductId,
+			ShopId:        shop.Id,
+			Title:         parsedProduct.Title,
+			Image:         parsedProduct.Image,
+			Url:           parsedProduct.Url,
+			UserCreatedId: application.User.Id,
+			MinPrice:      &parsedProduct.Price,
+			MinPriceDate:  time.Now(),
+		}
+
+		// Создаём новый товар
+		if !ok {
+			createPool = append(createPool, poolItem)
 
 			parsedProduct.ShopCode = shop.Code
 
 			newParsedProducts = append(newParsedProducts, parsedProduct)
+			continue
+		}
+
+		// Проверка цены товара и возможное создание новой цены для товара
+		if parsedProduct.Price >= mapProduct.GetMinPrice() {
+			continue
+		}
+
+		updatePool = append(updatePool, poolItem)
+	}
+
+	if len(updatePool) > 0 {
+		rowsUpdateAffected, err := productRepo.UpdateProducts(repositories.ProductBatch{
+			Ctx:          ctx,
+			Shop:         shop,
+			ProductItems: &updatePool,
+			MapProducts:  mapProducts,
+			NowTime:      time.Now(),
+		})
+
+		if err != nil {
+			return fmt.Errorf("update products: %w", err)
+		}
+
+		if rowsUpdateAffected > 0 {
+			shopLog(shop, "update products: %d", rowsUpdateAffected)
 		}
 	}
 
-	if len(newProducts) == 0 {
-		shopLog(shop, "No new products found for creating")
-		return nil
-	}
+	if len(createPool) > 0 {
+		rowsCreateAffected, err := productRepo.CreateProducts(repositories.ProductBatch{
+			Ctx:          ctx,
+			Shop:         shop,
+			ProductItems: &createPool,
+			MapProducts:  mapProducts,
+			NowTime:      time.Now(),
+		})
 
-	shopLog(shop, "New Products Found: %d", len(newProducts))
+		if err != nil {
+			return fmt.Errorf("create products: %w", err)
+		}
 
-	affected, err := productRepo.CreateMany(ctx, shop, application.User.Id, newProducts)
-	if err != nil {
-		return fmt.Errorf("save products: %w", err)
-	}
+		if rowsCreateAffected > 0 {
+			shopLog(shop, "create products: %d", rowsCreateAffected)
 
-	shopLog(shop, "Products added: %d", affected)
-
-	if affected > 0 {
-		application.Notifier.NotifyNewParsedProducts(shop, newParsedProducts)
+			application.Notifier.NotifyNewParsedProducts(shop, newParsedProducts)
+		}
 	}
 
 	return nil

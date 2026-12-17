@@ -62,9 +62,6 @@ func Start(ctx context.Context, application *app.App) error {
 }
 
 func startShopChecking(ctx context.Context, application *app.App) error {
-	log.Println("> Start shop checking")
-	defer log.Println("< End shop checking")
-
 	var checkErrors []error
 
 	var (
