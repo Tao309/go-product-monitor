@@ -28,7 +28,7 @@ type ProductWithRelations struct {
 
 type Product struct {
 	ID            int64          `db:"id" json:"id"`
-	ShopProductId string         `db:"shop_product_id" json:"shop_product_id"`
+	ShopProductID string         `db:"shop_product_id" json:"shop_product_id"`
 	Title         string         `db:"title" json:"title"`
 	Image         sql.NullString `db:"image" json:"image"`
 	Url           sql.NullString `db:"url" json:"url"`

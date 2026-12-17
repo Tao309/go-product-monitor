@@ -44,14 +44,6 @@ type ProductRepository struct {
 
 type MapProduct map[string]models.Product
 
-type ProductBatch struct {
-	Ctx          context.Context
-	Shop         *models.Shop
-	ProductItems *[]models.Product
-	MapProducts  MapProduct
-	NowTime      time.Time
-}
-
 type CreateProduct struct {
 	ShopProductID string    `db:"shop_product_id"`
 	ShopID        int64     `db:"shop_id"`
@@ -67,6 +59,14 @@ type UpdateProduct struct {
 	MinPriceDate  time.Time `db:"min_price_date"`
 }
 
+type ProductBatch struct {
+	Ctx          context.Context
+	Shop         *models.Shop
+	ProductItems []models.Product
+	MapProducts  MapProduct
+	NowTime      time.Time
+}
+
 func NewProductRepository(application *app.App) *ProductRepository {
 	return &ProductRepository{
 		DB:   application.DB,
@@ -75,7 +75,7 @@ func NewProductRepository(application *app.App) *ProductRepository {
 }
 
 func (r *ProductRepository) CreateProducts(productBatch ProductBatch) (int64, error) {
-	if len(*productBatch.ProductItems) == 0 {
+	if len(productBatch.ProductItems) == 0 {
 		return 0, nil
 	}
 
@@ -85,39 +85,37 @@ func (r *ProductRepository) CreateProducts(productBatch ProductBatch) (int64, er
 	}
 	defer tx.Rollback()
 
-	createProducts := make([]CreateProduct, 0, len(*productBatch.ProductItems))
-	shopProductIDs := make([]string, 0, len(*productBatch.ProductItems))
+	createProducts := make([]CreateProduct, 0, len(productBatch.ProductItems))
+	shopProductIDs := make([]string, 0, len(productBatch.ProductItems))
 
-	// Add products
-	for _, productItem := range *productBatch.ProductItems {
+	for _, productItem := range productBatch.ProductItems {
 		createProducts = append(createProducts, CreateProduct{
-			ShopProductID: productItem.ShopProductId,
+			ShopProductID: productItem.ShopProductID,
 			ShopID:        productBatch.Shop.Id,
 			UserCreatedID: r.User.Id,
 			MinPrice:      productItem.GetMinPrice(),
 			MinPriceDate:  productBatch.NowTime,
 		})
-
-		shopProductIDs = append(shopProductIDs, productItem.ShopProductId)
+		shopProductIDs = append(shopProductIDs, productItem.ShopProductID)
 	}
 
-	result, err := r.DB.NamedExecContext(productBatch.Ctx, queryCreateProducts, createProducts)
-
+	result, err := tx.NamedExecContext(productBatch.Ctx, queryCreateProducts, createProducts)
 	if err != nil {
 		return 0, err
 	}
 
-	mapProducts, err := r.MapProducts(productBatch.Ctx, productBatch.Shop, shopProductIDs)
+	mapProducts, err := r.mapProducts(productBatch.Ctx, tx, tx.Rebind, productBatch.Shop, shopProductIDs)
+	if err != nil {
+		return 0, err
+	}
 
-	err = r.CreateProductPrices(ProductBatch{
+	if err = r.createProductPrices(productBatch.Ctx, tx, ProductBatch{
 		Ctx:          productBatch.Ctx,
 		Shop:         productBatch.Shop,
 		ProductItems: productBatch.ProductItems,
 		MapProducts:  mapProducts,
 		NowTime:      productBatch.NowTime,
-	})
-
-	if err != nil {
+	}); err != nil {
 		return 0, err
 	}
 
@@ -126,11 +124,15 @@ func (r *ProductRepository) CreateProducts(productBatch ProductBatch) (int64, er
 		return 0, err
 	}
 
-	return rowsAffected, tx.Commit()
+	if err = tx.Commit(); err != nil {
+		return 0, err
+	}
+
+	return rowsAffected, nil
 }
 
 func (r *ProductRepository) UpdateProducts(productBatch ProductBatch) (int64, error) {
-	if len(*productBatch.ProductItems) == 0 {
+	if len(productBatch.ProductItems) == 0 {
 		return 0, nil
 	}
 
@@ -140,45 +142,26 @@ func (r *ProductRepository) UpdateProducts(productBatch ProductBatch) (int64, er
 	}
 	defer tx.Rollback()
 
-	// Обновляемые товары
-	updateProducts := make([]UpdateProduct, 0, len(*productBatch.ProductItems))
-
-	for _, productItem := range *productBatch.ProductItems {
-		updateProducts = append(updateProducts, UpdateProduct{
-			ShopProductID: productItem.ShopProductId,
-			ShopID:        productBatch.Shop.Id,
-			MinPrice:      productItem.GetMinPrice(),
-			MinPriceDate:  productBatch.NowTime,
-		})
-	}
-
-	var rows []string
-	args := make([]any, 0, len(updateProducts)*4)
-
-	for _, updateProduct := range updateProducts {
+	rows := make([]string, 0, len(productBatch.ProductItems))
+	args := make([]any, 0, len(productBatch.ProductItems)*4)
+	for _, productItem := range productBatch.ProductItems {
 		rows = append(rows, "SELECT ? AS shop_id, ? AS shop_product_id, ? AS min_price, ? AS min_price_date")
-
 		args = append(args,
-			updateProduct.ShopID,
-			updateProduct.ShopProductID,
-			updateProduct.MinPrice,
+			productBatch.Shop.Id,
+			productItem.ShopProductID,
+			productItem.GetMinPrice(),
 			productBatch.NowTime,
 		)
 	}
 
-	query := fmt.Sprintf(
-		queryUpdateProducts,
-		strings.Join(rows, " UNION ALL "),
-	)
+	query := fmt.Sprintf(queryUpdateProducts, strings.Join(rows, " UNION ALL "))
 
-	result, err := r.DB.ExecContext(productBatch.Ctx, query, args...)
+	result, err := tx.ExecContext(productBatch.Ctx, query, args...)
 	if err != nil {
 		return 0, err
 	}
 
-	err = r.CreateProductPrices(productBatch)
-
-	if err != nil {
+	if err := r.createProductPrices(productBatch.Ctx, tx, productBatch); err != nil {
 		return 0, err
 	}
 
@@ -187,15 +170,21 @@ func (r *ProductRepository) UpdateProducts(productBatch ProductBatch) (int64, er
 		return 0, err
 	}
 
-	return rowsAffected, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+
+	return rowsAffected, nil
 }
 
 func (r *ProductRepository) CreateProductPrices(productBatch ProductBatch) error {
-	productPriceItems := make([]models.ProductPrice, 0, len(*productBatch.ProductItems))
+	return r.createProductPrices(productBatch.Ctx, r.DB, productBatch)
+}
 
-	for _, productItem := range *productBatch.ProductItems {
-		mapProduct, exists := productBatch.MapProducts[productItem.ShopProductId]
-
+func (r *ProductRepository) createProductPrices(ctx context.Context, exec sqlx.ExtContext, productBatch ProductBatch) error {
+	productPriceItems := make([]models.ProductPrice, 0, len(productBatch.ProductItems))
+	for _, productItem := range productBatch.ProductItems {
+		mapProduct, exists := productBatch.MapProducts[productItem.ShopProductID]
 		if !exists {
 			continue
 		}
@@ -208,35 +197,40 @@ func (r *ProductRepository) CreateProductPrices(productBatch ProductBatch) error
 		})
 	}
 
-	_, err := r.DB.NamedExecContext(productBatch.Ctx, queryCreateProductPrices, productPriceItems)
+	if len(productPriceItems) == 0 {
+		return nil
+	}
 
+	_, err := sqlx.NamedExecContext(ctx, exec, queryCreateProductPrices, productPriceItems)
 	return err
 }
 
+// MapProducts маппинг товаров по ключ shopProductId.
 func (r *ProductRepository) MapProducts(ctx context.Context, shop *models.Shop, shopProductIds []string) (MapProduct, error) {
+	return r.mapProducts(ctx, r.DB, r.DB.Rebind, shop, shopProductIds)
+}
+
+func (r *ProductRepository) mapProducts(ctx context.Context, q sqlx.QueryerContext, rebind func(string) string, shop *models.Shop, shopProductIds []string) (MapProduct, error) {
 	if len(shopProductIds) == 0 {
 		return MapProduct{}, nil
 	}
 
 	query, args, err := sqlx.In(queryMapProducts, shop.Id, shopProductIds)
-
 	if err != nil {
 		return nil, err
 	}
 
-	query = r.DB.Rebind(query)
+	query = rebind(query)
 
 	var products []models.Product
-	err = r.DB.SelectContext(ctx, &products, query, args...)
-	if err != nil {
+	if err = sqlx.SelectContext(ctx, q, &products, query, args...); err != nil {
 		return nil, err
 	}
 
-	result := make(MapProduct, len(shopProductIds))
-
+	result := make(MapProduct, len(products))
 	for _, product := range products {
-		result[product.ShopProductId] = product
+		result[product.ShopProductID] = product
 	}
 
-	return result, err
+	return result, nil
 }

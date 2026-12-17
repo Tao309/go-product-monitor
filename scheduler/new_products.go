@@ -81,14 +81,14 @@ func CheckNewProducts(ctx context.Context, shop *models.Shop, application *app.A
 	}
 
 	newParsedProducts := make([]models.ParsedProduct, 0, len(parsedProducts))
-	createPool := make([]models.Product, 0, len(parsedProducts))
-	updatePool := make([]models.Product, 0, len(parsedProducts))
+	createProductsPool := make([]models.Product, 0, len(parsedProducts))
+	updateProductsPool := make([]models.Product, 0, len(parsedProducts))
 
 	for _, parsedProduct := range parsedProducts {
 		mapProduct, ok := mapProducts[parsedProduct.ProductId]
 
 		poolItem := models.Product{
-			ShopProductId: parsedProduct.ProductId,
+			ShopProductID: parsedProduct.ProductId,
 			ShopId:        shop.Id,
 			Title:         parsedProduct.Title,
 			Image:         parsedProduct.Image,
@@ -100,7 +100,7 @@ func CheckNewProducts(ctx context.Context, shop *models.Shop, application *app.A
 
 		// Создаём новый товар
 		if !ok {
-			createPool = append(createPool, poolItem)
+			createProductsPool = append(createProductsPool, poolItem)
 
 			parsedProduct.ShopCode = shop.Code
 
@@ -110,15 +110,15 @@ func CheckNewProducts(ctx context.Context, shop *models.Shop, application *app.A
 
 		// Проверка цены товара и возможное создание новой цены для товара
 		if mapProduct.GetMinPrice() == 0 || mapProduct.GetMinPriceDate().IsZero() || parsedProduct.Price < mapProduct.GetMinPrice() {
-			updatePool = append(updatePool, poolItem)
+			updateProductsPool = append(updateProductsPool, poolItem)
 		}
 	}
 
-	if len(updatePool) > 0 {
+	if len(updateProductsPool) > 0 {
 		rowsUpdateAffected, err := productRepo.UpdateProducts(repositories.ProductBatch{
 			Ctx:          ctx,
 			Shop:         shop,
-			ProductItems: &updatePool,
+			ProductItems: updateProductsPool,
 			MapProducts:  mapProducts,
 			NowTime:      nowTime,
 		})
@@ -132,11 +132,11 @@ func CheckNewProducts(ctx context.Context, shop *models.Shop, application *app.A
 		}
 	}
 
-	if len(createPool) > 0 {
+	if len(createProductsPool) > 0 {
 		rowsCreateAffected, err := productRepo.CreateProducts(repositories.ProductBatch{
 			Ctx:          ctx,
 			Shop:         shop,
-			ProductItems: &createPool,
+			ProductItems: createProductsPool,
 			MapProducts:  mapProducts,
 			NowTime:      nowTime,
 		})
